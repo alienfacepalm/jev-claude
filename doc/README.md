@@ -29,6 +29,7 @@ edition no longer exists in the tree; it is available at the git tag `v0.11.0`.
 | --- | --- |
 | [LAYOUT.md](LAYOUT.md) | What lives where, the gates, CI and the release, and why the root keeps a `package.json` |
 | [../SPEC.md](../SPEC.md) | The normative behaviour the implementation must match |
+| [IDE_WRAPPER_PLAN.md](IDE_WRAPPER_PLAN.md) | The plan for routing the VS Code and Cursor extension through Jev (experimental): how the extension starts Claude Code, how `jev-claude` detects it, tests, rollout, manual checks, risks and rollback |
 | [../conformance/README.md](../conformance/README.md) | The shared fixtures, the frozen golden cases and the black-box conformance tests |
 | [../conformance/cases/README.md](../conformance/cases/README.md) | The golden-case encoding and how to call each case file |
 
