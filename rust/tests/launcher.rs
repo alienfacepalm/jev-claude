@@ -247,6 +247,118 @@ fn a_native_claude_exe_is_found_through_pathext_and_run_directly() {
     assert!(!stdout.contains("wrong claude"), "{stdout}");
 }
 
+/// Only an absolute path to an existing file named claude or claude.exe is a wrapped Claude Code
+#[test]
+fn only_an_absolute_path_to_a_file_named_claude_is_a_wrapped_claude_code() {
+    use jev_router::launch::wrapped_claude;
+    fn arg(p: &std::path::Path) -> String {
+        p.to_string_lossy().into_owned()
+    }
+    let base = temp_dir("jev-launcher-wrapped-");
+    let dir = base.join("tools");
+    std::fs::create_dir(&dir).unwrap();
+    let (claude, claude_exe, upper) = (dir.join("claude"), dir.join("claude.exe"), dir.join("Claude.EXE"));
+    let notes = dir.join("CLAUDE.md");
+    for file in [&claude, &claude_exe, &notes] {
+        std::fs::write(file, "").unwrap();
+    }
+    let folder = base.join("folder").join("claude");
+    std::fs::create_dir_all(&folder).unwrap();
+
+    assert_eq!(wrapped_claude(&[arg(&claude), "--verbose".into()]), Some(claude.clone()));
+    assert_eq!(wrapped_claude(&[arg(&claude_exe)]), Some(claude_exe));
+    // Case-insensitive, as Windows file names are; on a case-sensitive file system the upper-case
+    // name only counts if that file exists.
+    if upper.exists() {
+        assert_eq!(wrapped_claude(&[arg(&upper)]), Some(upper));
+    }
+    assert_eq!(wrapped_claude(&[]), None);
+    assert_eq!(wrapped_claude(&strings(&["claude"])), None, "a bare name is a prompt");
+    assert_eq!(wrapped_claude(&strings(&["--resume"])), None);
+    assert_eq!(wrapped_claude(&strings(&["fix the failing test"])), None);
+    assert_eq!(wrapped_claude(&[arg(&notes)]), None, "only the program's own name counts");
+    assert_eq!(wrapped_claude(&[arg(&folder)]), None, "a folder is not a program");
+    assert_eq!(wrapped_claude(&[arg(&dir.join("missing").join("claude"))]), None);
+    assert_eq!(wrapped_claude(&["-p".into(), arg(&claude)]), None, "only the first argument counts");
+    let relative = std::path::Path::new("tools").join("claude");
+    assert_eq!(wrapped_claude(&[arg(&relative)]), None, "a relative path is not one");
+}
+
+/// As a process wrapper, the launcher runs the Claude Code it is given, not the one on PATH
+#[cfg(windows)]
+#[test]
+fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
+    let base = temp_dir("jev-launcher-wrapper-");
+    let (ext, later, home, cwd) = (base.join("ext"), base.join("later"), base.join("home"), base.join("cwd"));
+    for dir in [&ext, &later, &home, &cwd] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    // The extension's bundled Claude Code, off PATH; jev-check stands in for it, as above.
+    let exe = ext.join("claude.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_jev-check"), &exe).unwrap();
+    // A claude on PATH must not be the one that runs.
+    std::fs::write(later.join("claude.cmd"), "@ECHO off\r\necho wrong claude\r\n").unwrap();
+    let system = std::env::var_os("SystemRoot").map_or_else(|| "C:\\Windows".into(), std::path::PathBuf::from);
+    let path = std::env::join_paths([later.clone(), system.join("System32")]).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_jev-claude"))
+        .arg(&exe)
+        .current_dir(&cwd)
+        .env("PATH", path)
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("JEV_API_KEY", "test-key")
+        .env("JEV_STATUS_DIR", base.join("status"))
+        .env_remove("JEV_ROOT")
+        .env_remove("ANTHROPIC_BASE_URL")
+        .env_remove("ANTHROPIC_MODEL")
+        .env_remove("TYPESAFE_API_KEY")
+        .output()
+        .unwrap();
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
+    assert!(stdout.contains("Jev Router setup check"), "the given program ran: {stdout}");
+    assert!(stdout.contains("on - Jev Router picks a model"), "the child got the routing environment: {stdout}");
+    assert!(!stdout.contains("wrong claude"), "{stdout}");
+    assert!(!stdout.contains("test-key"), "{stdout}");
+}
+
+/// As a process wrapper, the launcher runs the Claude Code it is given, not the one on PATH
+#[cfg(unix)]
+#[test]
+fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
+    let base = temp_dir("jev-launcher-wrapper-");
+    let (ext, home, cwd) = (base.join("ext"), base.join("home"), base.join("cwd"));
+    for dir in [&ext, &home, &cwd] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    // The extension's bundled Claude Code, off PATH: no claude is on PATH at all.
+    native_claude(&ext);
+    let given = ext.join("claude");
+    let out = Command::new(env!("CARGO_BIN_EXE_jev-claude"))
+        .arg(&given)
+        .args(["--output-format", "stream-json"])
+        .current_dir(&cwd)
+        .env("PATH", std::env::join_paths(["/usr/bin", "/bin"]).unwrap())
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("JEV_API_KEY", "test-key")
+        .env("JEV_STATUS_DIR", base.join("status"))
+        .env_remove("JEV_ROOT")
+        .env_remove("ANTHROPIC_BASE_URL")
+        .env_remove("ANTHROPIC_MODEL")
+        .env_remove("TYPESAFE_API_KEY")
+        .env_remove("JEV_NO_STATUSLINE")
+        .stdin(std::process::Stdio::null())
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
+    let seen = parse_native(&out.stdout, &out.stderr);
+    assert_session(&seen);
+    assert_eq!(&seen.args[..2], ["--output-format", "stream-json"], "the extension's arguments come first");
+    let given = given.to_string_lossy();
+    assert!(!seen.args.iter().any(|a| *a == given), "the program's own path is not passed on: {:?}", seen.args);
+}
+
 /// The settings file's status line runs through the shell
 #[cfg(unix)]
 #[test]

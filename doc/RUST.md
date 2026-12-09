@@ -397,7 +397,8 @@ What it needs:
 
 - **The real Claude Code CLI on `PATH`** as `claude`. On Windows, if Claude Code was installed as
   the older npm package, the launcher finds npm's `claude.cmd` shim and runs the script behind it
-  with `node`; the native build is a plain executable.
+  with `node`; the native build is a plain executable. (Started as an editor extension's process
+  wrapper, it runs the extension's own Claude Code instead; see below.)
 - **A Jev API key** in `~/.jev-router.env` (see [Configuration](#configuration)). Without one,
   Claude Code starts without routing and the launcher says how to turn it on.
 - **The `jev-*` programs on `PATH`, for the slash commands.** `/jev-calibrate`, `/jev-explain` and
@@ -413,6 +414,12 @@ already have one or set `JEV_NO_STATUSLINE`), and waits for Claude Code to exit,
 Claude Code's exit code.
 
 A first argument that is a Claude Code subcommand (`jev-claude mcp list`, `plugin`, `doctor`, `update`, `auth`, and the rest of `claude --help`'s commands) is passed straight through: no proxy, no `--add-dir`, no status line, since those commands manage Claude Code and reject the extra flags.
+
+**Experimental:** a first argument that is an absolute path to a file named `claude` or
+`claude.exe` is taken as the Claude Code to run, in place of the one on `PATH`, and is not passed
+on. This is how the VS Code and Cursor extension's `claudeCode.claudeProcessWrapper` setting starts
+its wrapper, so `jev-claude` set there routes the extension's chat panel (README, "In VS Code or
+Cursor"; SPEC 10.4). Everything else about the launch is the same.
 
 You can also run the helper programs directly, for example
 `jev-explain <session id>`, `jev-legend` or `jev-check`.

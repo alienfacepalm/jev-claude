@@ -1,0 +1,24 @@
+# Changelog
+
+Notable changes to jev-claude, newest first. Each release's version comes from its commit
+prefixes (see [Versions and commit messages](README.md#versions-and-commit-messages)); every change
+that ships adds its entry here, under the version it will be released as, in the same pull request.
+Releases up to 0.13.0 are listed only on the
+[GitHub releases page](https://github.com/alienfacepalm/jev-claude/releases).
+
+## 0.14.0
+
+### Added
+
+- **Experimental: routing in the VS Code and Cursor extension.** Set the Claude Code extension's
+  `claudeCode.claudeProcessWrapper` setting to the `jev-claude` program, and the extension's chat
+  panel is routed like a terminal session. `jev-claude` runs the extension's own bundled Claude
+  Code, so the two stay on matching versions. See
+  [In VS Code or Cursor](README.md#in-vs-code-or-cursor-experimental) and SPEC 10.4.
+
+### Changed
+
+- The launcher now treats a first argument that is an absolute path to an existing file named
+  `claude` or `claude.exe` as the Claude Code to run, and does not pass it on. Before, such an
+  argument was passed to Claude Code as part of the prompt. Prompts, flags, relative paths and
+  other files are unaffected.

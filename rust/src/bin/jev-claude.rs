@@ -7,7 +7,7 @@ use jev_router::firstrun::{
     Answer, FIRST_RUN_FILE, ask_yes_no, mark_offered, shadows_skill, should_offer, was_offered,
 };
 use jev_router::jsjson::{self, Object, Value};
-use jev_router::launch::{command_for, is_claude_subcommand, launch_spec, resolve_command};
+use jev_router::launch::{command_for, is_claude_subcommand, launch_spec, resolve_command, wrapped_claude};
 use jev_router::log::LOG_FILE;
 use jev_router::osdirs::home_dir;
 use jev_router::proxy::{ProxyHandle, ProxyOptions, start_proxy};
@@ -170,7 +170,14 @@ async fn main() {
     let saved_model_before = read_saved_model(&USER_SETTINGS, &saved_model_memo());
     load_process_env();
 
-    let cli: Vec<String> = std::env::args().skip(1).collect();
+    let mut cli: Vec<String> = std::env::args().skip(1).collect();
+    // Started as an editor extension's process wrapper (SPEC 10.4, experimental): the first
+    // argument is the extension's own Claude Code, which runs in place of the one on PATH and is
+    // not passed on to it.
+    let wrapped = wrapped_claude(&cli);
+    if wrapped.is_some() {
+        cli.remove(0);
+    }
     let mut args = cli.clone();
     let root = jev_router::repo::root();
     // `jev-claude mcp list` and the like manage Claude Code, they do not start a session: they
@@ -183,7 +190,7 @@ async fn main() {
     }
     let mut extra_env: Vec<(String, String)> = envx::overlay();
 
-    let Some(claude) = resolve_command("claude", None, None, cfg!(windows)) else {
+    let Some(claude) = wrapped.or_else(|| resolve_command("claude", None, None, cfg!(windows))) else {
         eprint(
             "[jev] Claude Code is not installed, or `claude` is not on your PATH.\n\
              [jev] jev-claude runs the real Claude Code CLI; install it first:\n\

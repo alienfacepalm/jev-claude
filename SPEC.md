@@ -14,7 +14,8 @@ starts (7.1, 10); the default status directory on Unix is per user, `<temp>/jev-
 and `jev-check` finds a source checkout by `rust/Cargo.toml` (13) and its newer-models line points to
 the installer. Since revision 4 the JavaScript conformance harness and
 the JavaScript developer scripts have been removed, and the harness rewritten as Rust integration
-tests (16.3); no behaviour changed in that step.
+tests (16.3); no behaviour changed in that step. Added since then and not reviewed by either model:
+section 10.4 (process wrapper, experimental), with the steps of section 10 it changes.
 
 This document specifies the behaviour of jev-claude. It is normative for every implementation, and
 it stands on its own. There is one implementation, the Rust one in `rust/`, which ships as
@@ -854,9 +855,12 @@ In order:
 
 1. `savedModelBefore = readSavedModel()`.
 2. `loadEnv()`.
-3. `args = argv[1:]`. `passthrough = isClaudeSubcommand(args)` (10.3). Unless `passthrough`, append
-   `--add-dir <root>` (also omitted with no root, 2.4). `env = childEnv()`.
-4. Resolve `claude` (10.2). If absent, print to stderr exactly:
+3. `args = argv[1:]`. `wrapped = wrappedClaude(args)` (10.4); when it is not null, remove the first
+   element of `args`, and everything below sees `args` without it. `passthrough =
+   isClaudeSubcommand(args)` (10.3). Unless `passthrough`, append `--add-dir <root>` (also omitted
+   with no root, 2.4). `env = childEnv()`.
+4. `claude` is `wrapped` when it is not null; else resolve `claude` (10.2). If absent, print to
+   stderr exactly:
    `[jev] Claude Code is not installed, or \`claude\` is not on your PATH.`,
    `[jev] jev-claude runs the real Claude Code CLI; install it first:`,
    `[jev]   https://code.claude.com/docs/en/setup` (one line each) and exit 1.
@@ -932,6 +936,24 @@ one of the names of the `claude` CLI's own subcommands as of Claude Code 2.1.292
 manage Claude Code and reject `--add-dir` (`claude mcp list --add-dir x` fails with "unknown
 option"), so a launch that names one runs it untouched (10, steps 3 and 6). A subcommand added in a
 later Claude Code is not in the list and is launched as a session, as before.
+
+### 10.4 Process wrapper (`wrappedClaude`, experimental)
+
+The Claude Code extension for VS Code and Cursor can start Claude Code through a program of the
+user's choice (its `claudeCode.claudeProcessWrapper` setting). It runs that program with the path
+of the extension's own Claude Code as the first argument, when it has one, followed by the
+session's arguments. `jev-claude` set as that program routes the extension's sessions.
+
+`wrappedClaude(args)` is `args[0]` when all of these hold, else null: `args` is not empty;
+`args[0]` is an absolute path; its last component, ASCII-lowercased, is exactly `claude` or
+`claude.exe`; and it names an existing regular file (following symbolic links). Only the first
+argument counts. A prompt, a flag, a bare `claude`, a relative path, a folder and a file such as
+`CLAUDE.md` are never one, so a launch from a terminal behaves as before.
+
+With a wrapped Claude Code the launch is otherwise unchanged: the proxy, the model variables, the
+status-line args and `--add-dir` apply as in a terminal session, and the first-run offer does not
+appear, because an extension's stdin and stdout are not TTYs. The program is launched with
+`launchSpec` (10.2), so a native build runs directly.
 
 ---
 

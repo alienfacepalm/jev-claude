@@ -71,6 +71,26 @@ pub fn resolve_command(name: &str, exts: Option<&[&str]>, path: Option<&str>, wi
     None
 }
 
+/// `wrappedClaude(args)` (SPEC 10.4, experimental): the Claude Code program that an editor
+/// extension passes as the first argument when it starts `jev-claude` as its process wrapper
+/// (`claudeCode.claudeProcessWrapper` in the VS Code and Cursor extension), or None.
+///
+/// The first argument counts only when it is an absolute path to an existing file named `claude`
+/// or `claude.exe` (case-insensitive), so a prompt, a flag, a relative path or a file such as
+/// `CLAUDE.md` never does.
+pub fn wrapped_claude(args: &[String]) -> Option<PathBuf> {
+    let first = Path::new(args.first()?);
+    if !first.is_absolute() {
+        return None;
+    }
+    let name = first.file_name()?.to_str()?.to_ascii_lowercase();
+    if name != "claude" && name != "claude.exe" {
+        return None;
+    }
+    std::fs::metadata(first).ok().filter(std::fs::Metadata::is_file)?;
+    Some(first.to_path_buf())
+}
+
 #[cfg(unix)]
 fn is_executable(file: &Path) -> bool {
     use std::os::unix::fs::PermissionsExt;
