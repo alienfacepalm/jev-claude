@@ -15,7 +15,8 @@ and `jev-check` finds a source checkout by `rust/Cargo.toml` (13) and its newer-
 the installer. Since revision 4 the JavaScript conformance harness and
 the JavaScript developer scripts have been removed, and the harness rewritten as Rust integration
 tests (16.3); no behaviour changed in that step. Added since then and not reviewed by either model:
-section 10.4 (process wrapper, experimental), with the steps of section 10 it changes.
+section 10.4 (process wrapper, experimental), with the steps of section 10 it changes, and the
+Windows job object in section 10, step 7.
 
 This document specifies the behaviour of jev-claude. It is normative for every implementation, and
 it stands on its own. There is one implementation, the Rust one in `rust/`, which ships as
@@ -857,8 +858,9 @@ In order:
 2. `loadEnv()`.
 3. `args = argv[1:]`. `wrapped = wrappedClaude(args)` (10.4); when it is not null, remove the first
    element of `args`, and everything below sees `args` without it. `passthrough =
-   isClaudeSubcommand(args)` (10.3). Unless `passthrough`, append `--add-dir <root>` (also omitted
-   with no root, 2.4). `env = childEnv()`.
+   isClaudeSubcommand(args)` (10.3), or, with `wrapped` not null, `!isStreamSession(args)` (10.4).
+   Unless `passthrough`, append `--add-dir <root>` (also omitted with no root, 2.4). `env =
+   childEnv()`.
 4. `claude` is `wrapped` when it is not null; else resolve `claude` (10.2). If absent, print to
    stderr exactly:
    `[jev] Claude Code is not installed, or \`claude\` is not on your PATH.`,
@@ -883,7 +885,8 @@ In order:
    `ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES=thinking,adaptive_thinking,interleaved_thinking,effort,max_effort`,
    `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1`, and `ANTHROPIC_MODEL=jev-router` when
    the parent's `ANTHROPIC_MODEL` is unset **or empty**. Register exit cleanup: close the proxy,
-   `restoreSavedModel(savedModelBefore)`. Append the status-line args (10.1). Under `JEV_DEBUG` and
+   `restoreSavedModel(savedModelBefore)`. Append the status-line args (10.1), unless `wrapped` is not
+   null (10.4). Under `JEV_DEBUG` and
    an inherited base URL, print `[jev] upstream <url>`; under `JEV_DEBUG` with a TTY stdout, print
    `[jev] routing decisions -> <LOG_FILE>`.
    Otherwise print `[jev] no JEV_API_KEY found - starting Claude Code without routing` and
@@ -891,7 +894,11 @@ In order:
    separator) and launch without the proxy.
 7. Spawn `claude` (10.2) with inherited stdio and `env`. Exit with its exit code, or 1 when it was
    killed by a signal. If spawning fails, print `[jev] could not start Claude Code: <message>`
-   and exit 1.
+   and exit 1. On Windows, put the child in a job object with `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`
+   and `JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK`, whose only handle `jev-claude` holds until it ends:
+   when `jev-claude` is ended with `TerminateProcess` (an editor extension stops its process wrapper
+   so, 10.4), which skips step 8 and every cleanup, the child ends with it. The programs the child
+   starts are not in the job and outlive it as before. A failure to set this up is ignored.
 8. Signals: ignore SIGINT (Claude Code decides). On SIGHUP or SIGTERM, forward the signal to the
    child, then exit 1 if it has not exited within 5 s. Cleanup runs on every exit path, including
    these. On Windows, console close/logoff/shutdown events count as SIGHUP/SIGTERM and Ctrl+C /
@@ -942,16 +949,28 @@ later Claude Code is not in the list and is launched as a session, as before.
 The Claude Code extension for VS Code and Cursor can start Claude Code through a program of the
 user's choice (its `claudeCode.claudeProcessWrapper` setting). It runs that program with the path
 of the extension's own Claude Code as the first argument, when it has one, followed by the
-session's arguments. `jev-claude` set as that program routes the extension's sessions.
+arguments for Claude Code, with no shell. `jev-claude` set as that program routes the extension's
+chat sessions. The extension also runs its helper commands through the same program (in 2.1.340:
+`--setting-sources user workspace-trust --json`, `edit-hook`, `edit-permission-rules` and the other
+`edit-*` commands, `design-login`, `auth`, `mcp`, `plugin`), with root options before the
+subcommand's name and most of them missing from 10.3's list.
 
 `wrappedClaude(args)` is `args[0]` when all of these hold, else null: `args` is not empty;
 `args[0]` is an absolute path; its last component, ASCII-lowercased, is exactly `claude` or
-`claude.exe`; and it names an existing regular file (following symbolic links). Only the first
-argument counts. A prompt, a flag, a bare `claude`, a relative path, a folder and a file such as
-`CLAUDE.md` are never one, so a launch from a terminal behaves as before.
+`claude.exe`; it names an existing regular file (following symbolic links); and on Unix that file
+has an execute bit. Only the first argument counts. A prompt, a flag, a bare `claude`, a relative
+path, a folder and a file such as `CLAUDE.md` are never one, so a launch from a terminal behaves as
+before.
 
-With a wrapped Claude Code the launch is otherwise unchanged: the proxy, the model variables, the
-status-line args and `--add-dir` apply as in a terminal session, and the first-run offer does not
+`isStreamSession(args)` is true when `args` contain `--input-format` immediately followed by
+`stream-json`, or `--input-format=stream-json`: the extension starts every chat session so. With a
+wrapped Claude Code, `passthrough` (10, step 3) is also true when `isStreamSession(args)` is false,
+so a helper command runs untouched, as a 10.3 subcommand does: no `--add-dir`, which it rejects, no
+proxy, no model variables, no saved-model restore.
+
+A chat session is routed as in a terminal (the proxy, the model variables, `--add-dir`), except that
+the status-line args (10.1) are not appended: the extension shows no status line, and it may pass a
+`--settings` of its own, which a later `--settings` would replace. The first-run offer does not
 appear, because an extension's stdin and stdout are not TTYs. The program is launched with
 `launchSpec` (10.2), so a native build runs directly.
 

@@ -262,6 +262,17 @@ fn only_an_absolute_path_to_a_file_named_claude_is_a_wrapped_claude_code() {
     for file in [&claude, &claude_exe, &notes] {
         std::fs::write(file, "").unwrap();
     }
+    #[cfg(unix)]
+    let plain = {
+        use std::os::unix::fs::PermissionsExt;
+        for file in [&claude, &claude_exe] {
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let plain = base.join("plain");
+        std::fs::create_dir(&plain).unwrap();
+        std::fs::write(plain.join("claude"), "").unwrap();
+        plain.join("claude")
+    };
     let folder = base.join("folder").join("claude");
     std::fs::create_dir_all(&folder).unwrap();
 
@@ -282,6 +293,32 @@ fn only_an_absolute_path_to_a_file_named_claude_is_a_wrapped_claude_code() {
     assert_eq!(wrapped_claude(&["-p".into(), arg(&claude)]), None, "only the first argument counts");
     let relative = std::path::Path::new("tools").join("claude");
     assert_eq!(wrapped_claude(&[arg(&relative)]), None, "a relative path is not one");
+    #[cfg(unix)]
+    assert_eq!(wrapped_claude(&[arg(&plain)]), None, "a file that is not executable is not a program");
+}
+
+/// Only an extension's stream-json launch is a session; its helper commands are not
+#[test]
+fn only_an_extensions_stream_json_launch_is_a_session() {
+    use jev_router::launch::is_stream_session;
+    // How extension 2.1.340 starts a chat session, and its helper commands.
+    let session = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--add-dir=x"];
+    assert!(is_stream_session(&strings(&session)));
+    assert!(is_stream_session(&strings(&["--input-format=stream-json"])));
+    for helper in [
+        &["--setting-sources", "user", "workspace-trust", "--json"][..],
+        &["--setting-sources", "user", "workspace-trust", "--json", "--trust-only"],
+        &["edit-hook", "--json"],
+        &["auth", "status", "--json"],
+        &["--version"],
+        &["--output-format", "stream-json"],
+        &["--input-format", "text"],
+        &["--input-format"],
+        &["stream-json", "--input-format"],
+        &[],
+    ] {
+        assert!(!is_stream_session(&strings(helper)), "{helper:?}");
+    }
 }
 
 /// As a process wrapper, the launcher runs the Claude Code it is given, not the one on PATH
@@ -302,6 +339,7 @@ fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
     let path = std::env::join_paths([later.clone(), system.join("System32")]).unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_jev-claude"))
         .arg(&exe)
+        .args(SESSION)
         .current_dir(&cwd)
         .env("PATH", path)
         .env("HOME", &home)
@@ -322,21 +360,24 @@ fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
     assert!(!stdout.contains("test-key"), "{stdout}");
 }
 
-/// As a process wrapper, the launcher runs the Claude Code it is given, not the one on PATH
+/// How extension 2.1.340 starts a chat session through its process wrapper, after the path.
+const SESSION: [&str; 5] = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json"];
+
+/// Runs the launcher as an extension's process wrapper: the stand-in Claude Code's path, then
+/// `args`. No claude is on PATH at all. Returns what the stand-in saw and the path it was given.
 #[cfg(unix)]
-#[test]
-fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
+fn run_wrapper(args: &[&str]) -> (Seen, String) {
     let base = temp_dir("jev-launcher-wrapper-");
-    let (ext, home, cwd) = (base.join("ext"), base.join("home"), base.join("cwd"));
+    // A space in the folder, as in a Windows user name.
+    let (ext, home, cwd) = (base.join("ext dir"), base.join("home"), base.join("cwd"));
     for dir in [&ext, &home, &cwd] {
         std::fs::create_dir(dir).unwrap();
     }
-    // The extension's bundled Claude Code, off PATH: no claude is on PATH at all.
     native_claude(&ext);
     let given = ext.join("claude");
     let out = Command::new(env!("CARGO_BIN_EXE_jev-claude"))
         .arg(&given)
-        .args(["--output-format", "stream-json"])
+        .args(args)
         .current_dir(&cwd)
         .env("PATH", std::env::join_paths(["/usr/bin", "/bin"]).unwrap())
         .env("HOME", &home)
@@ -352,11 +393,103 @@ fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
         .output()
         .unwrap();
     assert!(out.status.success(), "{}\n{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let seen = parse_native(&out.stdout, &out.stderr);
-    assert_session(&seen);
-    assert_eq!(&seen.args[..2], ["--output-format", "stream-json"], "the extension's arguments come first");
-    let given = given.to_string_lossy();
-    assert!(!seen.args.iter().any(|a| *a == given), "the program's own path is not passed on: {:?}", seen.args);
+    (parse_native(&out.stdout, &out.stderr), given.to_string_lossy().into_owned())
+}
+
+/// As a process wrapper, the launcher runs the Claude Code it is given, not the one on PATH
+#[cfg(unix)]
+#[test]
+fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
+    let (seen, given) = run_wrapper(&SESSION);
+    assert!(!seen.args.contains(&given), "the program's own path is not passed on: {:?}", seen.args);
+    // A routed session, without the status line's `--settings`: the extension shows no status line
+    // and may pass a `--settings` of its own, which a later one would replace.
+    assert_eq!(seen.args[..SESSION.len()], SESSION, "the extension's arguments come first");
+    assert_eq!(seen.args.len(), SESSION.len() + 2, "{:?}", seen.args);
+    assert_eq!(seen.args[SESSION.len()], "--add-dir");
+    assert_eq!(
+        std::fs::canonicalize(&seen.args[SESSION.len() + 1]).unwrap(),
+        std::fs::canonicalize(repo_root()).unwrap()
+    );
+    let url = seen.base_url.as_deref().expect("ANTHROPIC_BASE_URL");
+    assert!(url.starts_with("http://127.0.0.1:"), "{url}");
+    assert_eq!(seen.model.as_deref(), Some("jev-router"));
+    assert_eq!(seen.key, None, "the key is the launcher's alone");
+}
+
+/// As a process wrapper, the extension's helper commands run untouched
+#[cfg(unix)]
+#[test]
+fn as_a_process_wrapper_the_extensions_helper_commands_run_untouched() {
+    for args in [
+        &["--setting-sources", "user", "workspace-trust", "--json"][..],
+        &["edit-hook", "--json"],
+        &["auth", "status", "--json"],
+        &["--version"],
+    ] {
+        let (seen, _) = run_wrapper(args);
+        assert_eq!(seen.args, args, "no --add-dir or --settings");
+        assert_eq!(seen.base_url, None, "no proxy: {args:?}");
+        assert_eq!(seen.model, None, "{args:?}");
+        assert_eq!(seen.key, None, "the key is stripped from a helper command's environment too");
+    }
+}
+
+/// When the launcher is killed, the Claude Code it started ends with it
+#[cfg(windows)]
+#[test]
+fn when_the_launcher_is_killed_the_claude_code_it_started_ends_with_it() {
+    use std::process::Stdio;
+    // How many processes run the program at `exe`, through PowerShell.
+    fn running(exe: &std::path::Path) -> usize {
+        let script = format!(
+            "@(Get-Process claude -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -eq '{}' }}).Count",
+            exe.display()
+        );
+        let out =
+            Command::new("powershell").args(["-NoProfile", "-NonInteractive", "-Command", &script]).output().unwrap();
+        String::from_utf8_lossy(&out.stdout).trim().parse().unwrap()
+    }
+    fn wait_for(what: &str, mut done: impl FnMut() -> bool) {
+        let start = std::time::Instant::now();
+        while !done() {
+            assert!(start.elapsed() < std::time::Duration::from_secs(20), "timed out waiting: {what}");
+            std::thread::sleep(std::time::Duration::from_millis(200));
+        }
+    }
+    let base = temp_dir("jev-launcher-kill-");
+    let (ext, home, cwd) = (base.join("ext"), base.join("home"), base.join("cwd"));
+    for dir in [&ext, &home, &cwd] {
+        std::fs::create_dir(dir).unwrap();
+    }
+    // A stand-in that runs until its stdin closes: jev-statusline reads all of stdin first. The
+    // stdin pipe stays open in this test, so only the job can end it.
+    let exe = ext.join("claude.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_jev-statusline"), &exe).unwrap();
+    let mut launcher = Command::new(env!("CARGO_BIN_EXE_jev-claude"))
+        .arg(&exe)
+        .args(SESSION)
+        .current_dir(&cwd)
+        .env("HOME", &home)
+        .env("USERPROFILE", &home)
+        .env("JEV_API_KEY", "test-key")
+        .env("JEV_STATUS_DIR", base.join("status"))
+        .env_remove("JEV_ROOT")
+        .env_remove("ANTHROPIC_BASE_URL")
+        .env_remove("ANTHROPIC_MODEL")
+        .env_remove("TYPESAFE_API_KEY")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let stdin = launcher.stdin.take();
+    wait_for("the stand-in to start", || running(&exe) == 1);
+    // TerminateProcess, as an editor extension stops its process wrapper on Windows.
+    launcher.kill().unwrap();
+    launcher.wait().unwrap();
+    wait_for("the stand-in to end with the launcher", || running(&exe) == 0);
+    drop(stdin);
 }
 
 /// The settings file's status line runs through the shell

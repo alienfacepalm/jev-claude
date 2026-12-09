@@ -1,8 +1,8 @@
 # Plan: routing the VS Code and Cursor extension through Jev (experimental)
 
-Status: implemented on branch `feat/ide-process-wrapper` (commit `d46459d`), not yet built by CI,
-not merged. The behaviour contract is [SPEC.md section 10.4](../SPEC.md); this document covers how
-it is built, tested and rolled out.
+Released as experimental in 0.14.0 (see [CHANGELOG.md](../CHANGELOG.md)). The behaviour contract
+is [SPEC.md section 10.4](../SPEC.md); this document records how it was designed, tested and rolled
+out, and what reviewing it against the real extension (2.1.340) changed.
 
 ## 1. Problem
 
@@ -21,7 +21,19 @@ that program instead of Claude Code, with:
 <wrapper> <absolute path to the extension's bundled claude(.exe)> <session arguments...>
 ```
 
-The extension talks to the process over stdin and stdout (stream JSON), so neither is a TTY.
+The extension talks to the process over stdin and stdout (stream JSON), so neither is a TTY. It
+starts it with Node's `spawn` or `execFile` and no shell, so a path with spaces arrives as one
+argument, and sets no `ANTHROPIC_*` variable of its own. A chat session's arguments start with
+`--output-format stream-json --verbose --input-format stream-json`.
+
+The same program also runs the extension's helper commands, with root options before the
+subcommand's name: `--setting-sources user workspace-trust --json`, `edit-hook`,
+`edit-permission-rules` and the other `edit-*` commands, `design-login`, `auth`, `mcp`, `plugin`.
+Most aren't in the launcher's subcommand list (SPEC 10.3), and `workspace-trust` rejects
+`--add-dir`.
+
+On Windows the extension stops a session by closing its stdin, then, if it is still running,
+`kill("SIGKILL")`, which is `TerminateProcess` on the wrapper alone.
 
 ## 3. Approach
 
@@ -60,11 +72,18 @@ Rejected alternatives:
    on to Claude Code.
 3. Resolve Claude Code as `wrapped`, falling back to the existing PATH lookup
    (`resolve_command("claude", ...)`).
+4. With `wrapped`, only a chat session (`is_stream_session`: `--input-format stream-json`) is
+   routed. Anything else is a helper command and runs untouched, like a 10.3 subcommand. This fails
+   safe for helper commands a later extension adds.
+5. With `wrapped`, a chat session gets no status-line `--settings`: the panel shows no status line,
+   and the extension may pass a `--settings` of its own, which a later one would replace.
+6. On Windows (every launch, not only wrapper mode), the child goes into a job object that is
+   killed when `jev-claude` ends, with silent breakaway so Claude Code's own children are left out.
+   A `TerminateProcess` on `jev-claude` then ends Claude Code too.
 
-Everything after that is the existing launch: proxy, model variables, status-line args,
-`--add-dir`, signal handling and exit-code passthrough. The first-run offer stays silent because
-stdin and stdout aren't TTYs. The program runs through `launch_spec`, so the native build starts
-directly and a `.cmd` shim still works.
+Everything else is the existing launch: proxy, model variables, `--add-dir`, signal handling and
+exit-code passthrough. The first-run offer stays silent because stdin and stdout aren't TTYs. The
+program runs through `launch_spec`, so the native build starts directly.
 
 ### 3.3 Settings
 
@@ -77,7 +96,10 @@ The extension starts `jev-claude` without a shell, so the key comes from `~/.jev
 |---|---|---|
 | `only_an_absolute_path_to_a_file_named_claude_is_a_wrapped_claude_code` | all | the detection table in 3.1, including empty args, bare `claude`, flags, prompts, `CLAUDE.md`, a folder named `claude`, a missing file, a later argument and a relative path |
 | `as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given` | Windows | with a decoy `claude.cmd` on PATH, the given `claude.exe` runs, routing is on, and the decoy and test key never appear |
-| `as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given` | Unix | with no `claude` on PATH, the given one runs as a routed session, gets the extension's arguments first, and never receives its own path |
+| `as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given` | Unix | with no `claude` on PATH and a space in its folder, the given one runs as a routed session, gets the extension's arguments first, `--add-dir` and no `--settings`, and never receives its own path |
+| `only_an_extensions_stream_json_launch_is_a_session` | all | `is_stream_session` against the extension's session and helper-command argument lists |
+| `as_a_process_wrapper_the_extensions_helper_commands_run_untouched` | Unix | `workspace-trust`, `edit-hook`, `auth status`, `--version`: arguments unchanged, no proxy, no key |
+| `when_the_launcher_is_killed_the_claude_code_it_started_ends_with_it` | Windows | after `TerminateProcess` on `jev-claude`, its child ends even though its stdin is still open; fails without the job object |
 
 These run in CI on Windows (the gating platform), Ubuntu and macOS, with rustfmt and clippy
 (`all` + `pedantic`, `-D warnings`).
@@ -117,7 +139,11 @@ Findings go into the README's experimental section and the changelog.
 
 | Risk | Impact | Mitigation |
 |---|---|---|
-| On Windows the extension may end `jev-claude` with `TerminateProcess`, which skips its cleanup | the child Claude Code could outlive it briefly; the proxy dies with `jev-claude` | Claude Code should exit when its stdin closes; checked in 7.2. If it doesn't, follow up with a Windows job object so children end with the parent |
+| On Windows the extension may end `jev-claude` with `TerminateProcess`, which skips its cleanup | without a fix, the child Claude Code outlives it; the proxy dies with `jev-claude` | fixed with a job object (3.2 step 6), tested; checked live in 7.2. The saved-model restore is still skipped in that case |
+| The extension's helper commands go through the wrapper | without a fix, `workspace-trust` and the `edit-*` editors fail on `--add-dir` | fixed: only stream-json sessions are routed (3.2 step 4), tested against the real `claude.exe` |
+| The extension passes its own `--settings` | without a fix, the status line's `--settings` replaced it | fixed: no status line in wrapper mode (3.2 step 5) |
+| Several panels at once | each has its own proxy on its own port; the saved-model restore in `~/.claude/settings.json` is shared, and the last session to end writes it | existing behaviour, more likely with several panels; not changed here |
+| The panel's model picker sends `--model=<name>` | a specific model chosen in the panel replaces `jev-router` for that session | choose Jev Router in the panel's model picker; checked in 7.1 |
 | The extension turns off some of its own features while any wrapper is set (seen in 2.1.340) | fewer panel features | documented in the README; the reason the feature is labelled experimental |
 | The extension changes how it calls the wrapper | wrapper mode stops being detected and `jev-claude` falls back to the `claude` on PATH | detection is strict, so a change fails safe; revisit if reported |
 | Only the chat panel is covered, not the extension's terminal mode | terminal mode isn't routed | documented; the terminal mode can run `jev-claude` directly |

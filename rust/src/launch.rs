@@ -76,8 +76,8 @@ pub fn resolve_command(name: &str, exts: Option<&[&str]>, path: Option<&str>, wi
 /// (`claudeCode.claudeProcessWrapper` in the VS Code and Cursor extension), or None.
 ///
 /// The first argument counts only when it is an absolute path to an existing file named `claude`
-/// or `claude.exe` (case-insensitive), so a prompt, a flag, a relative path or a file such as
-/// `CLAUDE.md` never does.
+/// or `claude.exe` (case-insensitive), executable on Unix, so a prompt, a flag, a relative path or
+/// a file such as `CLAUDE.md` never does.
 pub fn wrapped_claude(args: &[String]) -> Option<PathBuf> {
     let first = Path::new(args.first()?);
     if !first.is_absolute() {
@@ -88,7 +88,19 @@ pub fn wrapped_claude(args: &[String]) -> Option<PathBuf> {
         return None;
     }
     std::fs::metadata(first).ok().filter(std::fs::Metadata::is_file)?;
-    Some(first.to_path_buf())
+    is_executable(first).then(|| first.to_path_buf())
+}
+
+/// `isStreamSession(args)` (SPEC 10.4, experimental): whether `args`, as an editor extension passes
+/// them to its process wrapper, start a chat session. The extension starts every session with
+/// `--input-format stream-json`; everything else it runs through the wrapper (`workspace-trust`,
+/// `edit-hook` and its other helper commands, with root options before the subcommand's name) is
+/// not a session and runs untouched.
+pub fn is_stream_session(args: &[String]) -> bool {
+    args.iter().enumerate().any(|(i, a)| {
+        a == "--input-format=stream-json"
+            || (a == "--input-format" && args.get(i + 1).is_some_and(|v| v == "stream-json"))
+    })
 }
 
 #[cfg(unix)]

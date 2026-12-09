@@ -307,11 +307,16 @@ jev-claude -p "fix the failing test"
 
 The Claude Code extension can start Claude Code through another program. Set that program to
 `jev-claude` and the extension's chat panel is routed too. Add one line to your user settings
-(`settings.json`), with the full path to the installed program (`~` is not expanded here):
+(`settings.json`; the extension ignores this setting in a workspace's settings), with the full path
+to the installed program (`~` is not expanded here). To find that path, run `where jev-claude` in
+the Command Prompt, `(Get-Command jev-claude).Source` in PowerShell, or `command -v jev-claude` in
+Bash.
 
 ```jsonc
-// Windows (each backslash doubled)
+// Windows, installed with the install script (each backslash doubled)
 "claudeCode.claudeProcessWrapper": "C:\\Users\\<you>\\jev-claude-rust\\bin\\jev-claude.exe"
+// Windows, installed with the MSI
+"claudeCode.claudeProcessWrapper": "C:\\Users\\<you>\\AppData\\Local\\Programs\\jev-claude\\bin\\jev-claude.exe"
 ```
 
 ```jsonc
@@ -319,10 +324,18 @@ The Claude Code extension can start Claude Code through another program. Set tha
 "claudeCode.claudeProcessWrapper": "/Users/<you>/jev-claude-rust/bin/jev-claude"
 ```
 
+If you set `JEV_INSTALL_DIR` when you installed, use that folder instead.
+
 Then reload the window (**Developer: Reload Window**). The extension passes `jev-claude` the path of
 its own bundled Claude Code, and `jev-claude` runs that one, so the extension and Claude Code stay
 on matching versions; the `claude` on your PATH is not used. Your Jev key is read from
 `~/.jev-router.env` as usual: the extension does not see keys you set only in a shell profile.
+Without a key, chat sessions run unrouted, and the only sign is a line in the extension's log.
+
+Only chat sessions are routed. The extension also runs short helper commands through the same
+program (checking whether a folder is trusted, the settings editors for hooks and permission
+rules, signing in), and `jev-claude` runs those untouched. Chat sessions get no Jev status line,
+since the panel does not show one.
 
 This is experimental:
 

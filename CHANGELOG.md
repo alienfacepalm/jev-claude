@@ -13,12 +13,20 @@ Releases up to 0.13.0 are listed only on the
 - **Experimental: routing in the VS Code and Cursor extension.** Set the Claude Code extension's
   `claudeCode.claudeProcessWrapper` setting to the `jev-claude` program, and the extension's chat
   panel is routed like a terminal session. `jev-claude` runs the extension's own bundled Claude
-  Code, so the two stay on matching versions. See
+  Code, so the two stay on matching versions. Only chat sessions are routed: the helper commands
+  the extension runs through the same program (the folder-trust check, the hook and permission
+  editors, sign-in) run untouched, and chat sessions get no Jev status line. See
   [In VS Code or Cursor](README.md#in-vs-code-or-cursor-experimental) and SPEC 10.4.
 
 ### Changed
 
 - The launcher now treats a first argument that is an absolute path to an existing file named
-  `claude` or `claude.exe` as the Claude Code to run, and does not pass it on. Before, such an
-  argument was passed to Claude Code as part of the prompt. Prompts, flags, relative paths and
-  other files are unaffected.
+  `claude` or `claude.exe` (executable, on macOS and Linux) as the Claude Code to run, and does not
+  pass it on. Before, such an argument was passed to Claude Code as part of the prompt. Prompts,
+  flags, relative paths and other files are unaffected.
+
+### Fixed
+
+- On Windows, Claude Code now ends when `jev-claude` is ended abruptly (for example by Task Manager,
+  or by an editor stopping its process wrapper). Before, it could keep running on its own. Programs
+  Claude Code started are not affected.

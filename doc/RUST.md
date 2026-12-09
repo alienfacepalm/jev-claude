@@ -419,7 +419,9 @@ A first argument that is a Claude Code subcommand (`jev-claude mcp list`, `plugi
 `claude.exe` is taken as the Claude Code to run, in place of the one on `PATH`, and is not passed
 on. This is how the VS Code and Cursor extension's `claudeCode.claudeProcessWrapper` setting starts
 its wrapper, so `jev-claude` set there routes the extension's chat panel (README, "In VS Code or
-Cursor"; SPEC 10.4). Everything else about the launch is the same.
+Cursor"; SPEC 10.4). In that mode only a chat session (`--input-format stream-json`) is routed, and
+without the status line; the extension's helper commands run untouched. On Windows, every launch
+puts Claude Code in a job object, so it ends if `jev-claude` is ended abruptly.
 
 You can also run the helper programs directly, for example
 `jev-explain <session id>`, `jev-legend` or `jev-check`.
