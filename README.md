@@ -303,6 +303,51 @@ jev-claude --resume
 jev-claude -p "fix the failing test"
 ```
 
+### In VS Code or Cursor (experimental)
+
+The Claude Code extension can start Claude Code through another program. Set that program to
+`jev-claude` and the extension's chat panel is routed too. Add one line to your user settings
+(`settings.json`; the extension ignores this setting in a workspace's settings), with the full path
+to the installed program (`~` is not expanded here). To find that path, run `where jev-claude` in
+the Command Prompt, `(Get-Command jev-claude).Source` in PowerShell, or `command -v jev-claude` in
+Bash.
+
+```jsonc
+// Windows, installed with the install script (each backslash doubled)
+"claudeCode.claudeProcessWrapper": "C:\\Users\\<you>\\jev-claude-rust\\bin\\jev-claude.exe"
+// Windows, installed with the MSI
+"claudeCode.claudeProcessWrapper": "C:\\Users\\<you>\\AppData\\Local\\Programs\\jev-claude\\bin\\jev-claude.exe"
+```
+
+```jsonc
+// macOS (/Users/<you>) or Linux (/home/<you>)
+"claudeCode.claudeProcessWrapper": "/Users/<you>/jev-claude-rust/bin/jev-claude"
+```
+
+If you set `JEV_INSTALL_DIR` when you installed, use that folder instead.
+
+Then reload the window (**Developer: Reload Window**). The extension passes `jev-claude` the path of
+its own bundled Claude Code, and `jev-claude` runs that one, so the extension and Claude Code stay
+on matching versions; the `claude` on your PATH is not used. Your Jev key is read from
+`~/.jev-router.env` as usual: the extension does not see keys you set only in a shell profile.
+Without a key, chat sessions run unrouted, and the only sign is a line in the extension's log.
+
+Only chat sessions are routed. The extension also runs short helper commands through the same
+program (checking whether a folder is trusted, the settings editors for hooks and permission
+rules, signing in), and `jev-claude` runs those untouched. Chat sessions get no Jev status line,
+since the panel does not show one.
+
+This is experimental:
+
+- It needs a release of `jev-claude` that includes it (see [CHANGELOG.md](CHANGELOG.md)). An older
+  one passes the extension's path on to Claude Code as part of your message.
+- The extension itself turns some features off while any process wrapper is set; in extension
+  2.1.340 these included deleting sessions from the Sessions view and Claude reading your
+  integrated terminals' output, and new sessions start in the Default permission mode.
+- It applies to the chat panel only. With `claudeCode.useTerminal` on, the extension runs `claude`
+  in a terminal and ignores the wrapper; run `jev-claude` there yourself instead.
+- To turn it off, clear the setting and reload the window.
+
 ### Using an Anthropic API key
 
 By default Claude Code runs on your Claude subscription sign-in. To run it on an Anthropic API key
@@ -688,6 +733,10 @@ release tag, so commits from a push whose run failed are released by the next su
 | `fix: ...`, `docs: ...`, `chore: ...`, or no prefix | patch (0.5.0 to 0.5.1) |
 | `feat!: ...`, or `BREAKING CHANGE:` in the message | major (0.5.0 to 1.0.0) |
 
+Every change that ships updates the docs that describe it (this README, [SPEC.md](SPEC.md), and
+`doc/`) and adds an entry to [CHANGELOG.md](CHANGELOG.md), under the version the table above says it
+will be released as, in the same pull request.
+
 ## Limitations
 
 - Your prompt text is sent to TypeSafe for the routing decision. Nothing else is.
@@ -744,6 +793,8 @@ For a pull request:
    shell it applies to: Bash (macOS, Linux, WSL, Git Bash), Windows PowerShell and the Windows
    Command Prompt, with the Windows paths (`%USERPROFILE%`, `\`) where `~` and `/` would not work.
    A change to what an installer prints or does is a change to those instructions.
+6. Add an entry to [CHANGELOG.md](CHANGELOG.md) for any change that ships, and update every doc
+   that describes the behaviour you changed, in the same pull request.
 
 Never commit API keys or other secrets: copy `.env.example` to `.env` (which git ignores) for local
 settings. All contributions are reviewed, and only the repository owner merges pull requests.
