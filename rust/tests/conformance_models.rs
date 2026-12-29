@@ -155,3 +155,151 @@ fn a_catalog_whose_data_cannot_be_iterated_or_that_is_not_json_writes_no_calibra
         assert_status_file(proxy.status_file("calibration.json"), &calibration(&STATIC_IDS, &[]), from, now_ms());
     });
 }
+
+/// The catalog cache (SPEC 8.3) that `CATALOG` leaves: its newest model per tier, with only the
+/// fields `claudeModels` reads, for the upstream it came from. Routing from it yields the same
+/// menu, descriptions included, as `CATALOG` itself (`menu("catalog")`).
+const CACHED: &str = r#"{"upstream":"@@UPSTREAM@@","models":[{"id":"claude-opus-6","display_name":"Claude Opus 6","created_at":"2026-11-01T00:00:00Z","max_input_tokens":1000000},{"id":"claude-sonnet-5-5","display_name":"Claude Sonnet 5.5","created_at":"2026-08-11T00:00:00Z"},{"id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5","created_at":"2026-08-11T00:00:00Z","max_input_tokens":200000}],"at":1}"#;
+
+/// A cache from an earlier run whose models the account no longer lists.
+const STALE: &str = r#"{"upstream":"@@UPSTREAM@@","models":[{"id":"claude-opus-5-6","display_name":"Claude Opus 5.6"},{"id":"claude-sonnet-5-6","display_name":"Claude Sonnet 5.6"},{"id":"claude-haiku-5-5","display_name":"Claude Haiku 5.5"}],"at":1}"#;
+
+/// A catalog with no Claude model in it.
+const NOT_CLAUDE: &str = r#"{"data":[{"type":"model","id":"gpt-5"},{"type":"model","id":"claude-3-x"}]}"#;
+
+fn json(text: &str) -> Json {
+    conformance::json::parse(text).unwrap()
+}
+
+/// The Jev request of call `call`, parsed.
+fn jev_sent(jev: &Jev, call: usize) -> Json {
+    json(&jev.posts()[call].text())
+}
+
+fn available(sent: &Json) -> Vec<String> {
+    sent.at("state").at("environment").at("available_models").arr().iter().map(|m| m.str().to_string()).collect()
+}
+
+/// The model the upstream was asked for in request `i`.
+fn upstream_model(upstream: &http::Server, i: usize) -> String {
+    json(&upstream.request(i).text()).at("model").str().to_string()
+}
+
+#[test]
+fn an_answer_with_a_claude_model_is_cached_with_its_upstream_and_other_answers_leave_it_alone() {
+    run(|ctx| {
+        let replies = vec![reply(200, CATALOG), reply(401, "{}"), reply(200, NOT_CLAUDE)];
+        let Setup { jev: _jev, upstream, proxy } =
+            setup(ctx, Opts { upstream: Some(upstream_with(replies)), ..Opts::default() });
+        let from = now_ms();
+        models(proxy.port, "/v1/models");
+        let to = now_ms();
+        let expected = json(&CACHED.replace(UPSTREAM_PLACEHOLDER, &upstream.url));
+        assert_status_file(proxy.status_file("catalog-cache.json"), &expected, from, to);
+        let written = proxy.status_file("catalog-cache.json").unwrap();
+
+        pause(20);
+        models(proxy.port, "/v1/models");
+        assert_eq!(proxy.status_file("catalog-cache.json"), Some(written.clone()), "an error leaves the cache alone");
+        models(proxy.port, "/v1/models");
+        assert_eq!(proxy.status_file("catalog-cache.json"), Some(written), "so does an answer with no Claude model");
+    });
+    run(|ctx| {
+        let Setup { jev: _jev, upstream: _upstream, proxy } =
+            setup(ctx, Opts { upstream: Some(upstream_with(vec![reply(401, "{}")])), ..Opts::default() });
+        models(proxy.port, "/v1/models");
+        assert!(proxy.status_file("calibration.json").is_some(), "calibration is still written");
+        assert!(proxy.status_file("catalog-cache.json").is_none(), "an error caches nothing");
+    });
+}
+
+#[test]
+fn the_cached_catalog_is_the_jev_menu_with_its_descriptions_until_a_live_one_loads() {
+    run(|ctx| {
+        let Setup { jev, upstream: _upstream, proxy } =
+            setup(ctx, Opts { status_files: vec![("catalog-cache.json", CACHED)], ..Opts::default() });
+        let body = fixture_body("harness-cached");
+        send_json(proxy.port, FIXTURE.at("url").str(), CLIENT_HEADERS, &body);
+        let request = jev_request(&prompt_of(&body), SONNET, context_tokens_of(&body), &menu("catalog"));
+        assert_jev_call(&jev.posts()[0], &request, None);
+    });
+}
+
+#[test]
+fn a_cache_from_another_upstream_or_a_damaged_one_is_not_used() {
+    for cache in [
+        r#"{"upstream":"http://127.0.0.1:9","models":[{"id":"claude-opus-6"}],"at":1}"#,
+        r#"{"models":[{"id":"claude-opus-6"}],"at":1}"#,
+        r#"{"upstream":"@@UPSTREAM@@","models":"claude-opus-6","at":1}"#,
+        r#"{"upstream":"@@UPSTREAM@@","models":["claude-opus-6"],"at":1}"#,
+        "[1,2]",
+        "null",
+        "not json",
+    ] {
+        run(move |ctx| {
+            let Setup { jev, upstream: _upstream, proxy } =
+                setup(ctx, Opts { status_files: vec![("catalog-cache.json", cache)], ..Opts::default() });
+            let body = fixture_body("harness-cache-unused");
+            send_json(proxy.port, FIXTURE.at("url").str(), CLIENT_HEADERS, &body);
+            let request = jev_request(&prompt_of(&body), SONNET, context_tokens_of(&body), &menu("static"));
+            assert_jev_call(&jev.posts()[0], &request, None);
+        });
+    }
+}
+
+#[test]
+fn a_partly_damaged_cache_keeps_only_claude_ids_and_never_shows_jev_a_nameless_model() {
+    const PARTLY: &str = r#"{"upstream":"@@UPSTREAM@@","models":[5,null,"claude-opus-6",{"id":"opus"},{"id":"my-sonnet-file"},{"id":7},{"id":"claude-haiku-5-5","display_name":7,"created_at":12,"max_input_tokens":"big"}],"at":1}"#;
+    run(|ctx| {
+        let Setup { jev, upstream: _upstream, proxy } =
+            setup(ctx, Opts { status_files: vec![("catalog-cache.json", PARTLY)], ..Opts::default() });
+        send_json(proxy.port, FIXTURE.at("url").str(), CLIENT_HEADERS, &fixture_body("harness-cache-partly"));
+        let sent = jev_sent(&jev, 0);
+        assert_eq!(available(&sent), ["claude-haiku-5-5"]);
+        let criteria = sent.at("questions").at("model").at("criteria");
+        assert_eq!(criteria.keys(), ["claude-haiku-5-5"]);
+        assert_eq!(
+            criteria.at("claude-haiku-5-5").at("model").str(),
+            "claude-haiku-5-5",
+            "the id stands in for the name"
+        );
+    });
+}
+
+#[test]
+fn a_live_catalog_replaces_the_cached_one_and_a_conversation_leaves_a_model_no_longer_offered() {
+    run(|ctx| {
+        let Setup { jev, upstream, proxy } = setup(
+            ctx,
+            Opts {
+                answer: Some(always(jev_answer("claude-opus-5-6", 0.88, [6, 7, 5]))),
+                upstream: Some(upstream_with(vec![reply(200, CATALOG)])),
+                status_files: vec![("catalog-cache.json", STALE)],
+                ..Opts::default()
+            },
+        );
+        let url = FIXTURE.at("url").str();
+        let first = fixture_body("harness-stale-cache");
+        send_json(proxy.port, url, CLIENT_HEADERS, &first);
+        assert_eq!(available(&jev_sent(&jev, 0)), ["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]);
+        assert_eq!(upstream_model(&upstream, 0), "claude-opus-5-6", "routed to the cached model");
+
+        models(proxy.port, "/v1/models");
+
+        // The next turn of the same conversation, after the live catalog has loaded.
+        let mut next = first.clone();
+        let messages = next.at_mut("messages").arr_mut();
+        messages.push(json(r#"{"role":"assistant","content":[{"type":"text","text":"Done."}]}"#));
+        messages.push(json(r#"{"role":"user","content":[{"type":"text","text":"Now do the next step."}]}"#));
+        send_json(proxy.port, url, CLIENT_HEADERS, &next);
+        let sent = jev_sent(&jev, 1);
+        assert_eq!(available(&sent), ["claude-opus-6", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+        assert_eq!(
+            sent.at("state").at("session").at("current_model").str(),
+            "claude-opus-6",
+            "the cached model the account no longer lists is dropped for its tier's model"
+        );
+        // Jev's answer is no longer on the menu, so the conversation stays on Opus, now Opus 6.
+        assert_eq!(upstream_model(&upstream, 2), "claude-opus-6");
+    });
+}
