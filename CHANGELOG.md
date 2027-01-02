@@ -6,6 +6,28 @@ that ships adds its entry here, under the version it will be released as, in the
 Releases up to 0.13.0 are listed only on the
 [GitHub releases page](https://github.com/alienfacepalm/jev-claude/releases).
 
+## 0.16.0
+
+### Added
+
+- **`jev-claude` says when a newer release is out.** On an interactive start it prints
+  `[jev] Update available: X -> Y. Run `jev-claude --update`.`, from a background look at the
+  releases page made at most every six hours. A launch never waits for it. `JEV_NO_UPDATE_CHECK=1`
+  turns it off.
+- **`jev-claude --update`.** Runs the release installer over the current install, or fast-forwards
+  and builds a git clone. A Windows MSI install is pointed at the newer MSI instead.
+- From 0.15.1 or earlier, run the install line once; `--update` works from then on.
+
+### Fixed
+
+- **New models are now picked up on a Claude subscription.** The account's model list was only read
+  when Claude Code asked for it, which it does with an API key and not with a subscription, so
+  subscribers stayed on the versions built into the release. The proxy now asks for the list itself.
+
+### Changed
+
+- `--update` as the first argument is now `jev-claude`'s own and is no longer passed to Claude Code.
+
 ## 0.14.0
 
 ### Added

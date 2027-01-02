@@ -29,6 +29,7 @@ pub mod status;
 pub mod statusline;
 pub mod timefmt;
 pub mod update;
+pub mod upgrade;
 pub mod usage;
 pub mod worktree;
 

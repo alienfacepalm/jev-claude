@@ -11,7 +11,7 @@ forwarded to Anthropic untouched.
 | [../README.md](../README.md) | What it is, installing the prebuilt programs (one command per shell: Bash, PowerShell, Command Prompt), what the installer checks, each platform, updating, removing, upgrading from the Node edition, the setup check, configuration, how routing works, development |
 | [../CHANGELOG.md](../CHANGELOG.md) | Notable changes in each release, newest first |
 | [PLUGIN_INSTALL.md](PLUGIN_INSTALL.md) | Installing from inside Claude Code with the `jev-installer` plugin |
-| [UPDATES.md](UPDATES.md) | How to update (run the installer again); the planned launch-time update check and `jev-claude --update` |
+| [UPDATES.md](UPDATES.md) | The launch-time update notice, `jev-claude --update`, and updating with the installer |
 
 ## The implementation
 

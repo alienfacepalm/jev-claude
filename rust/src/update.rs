@@ -1,6 +1,7 @@
 //! The update library (SPEC 14).
 
 use crate::fsx::{rename_over, temp_name};
+use crate::http::{Url, bytes_compat::Bytes, connect};
 use crate::jsjson::{self, Object, Value};
 use crate::jsstr::trim_str;
 use crate::osdirs::{home_dir, simplify};
@@ -17,7 +18,15 @@ pub static UPDATE_FILE: LazyLock<PathBuf> = LazyLock::new(|| home_dir().join(".j
 /// How long a check stays fresh.
 pub const CHECK_EVERY_MS: f64 = 6.0 * 60.0 * 60.0 * 1000.0;
 
+/// Where releases are published; `JEV_RELEASE_URL` names a mirror, as for the installers.
+pub const RELEASES_URL: &str = "https://github.com/alienfacepalm/jev-claude/releases";
+
 const FETCH_TIMEOUT: Duration = Duration::from_secs(20);
+const RELEASE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How many redirects lead to the tag before giving up: a renamed repository adds one.
+const MAX_REDIRECTS: usize = 3;
+/// The state is a few hundred bytes; anything much larger is not one.
+const MAX_STATE_BYTES: u64 = 4096;
 const LOCAL_TIMEOUT: Duration = Duration::from_millis(5_000);
 
 /// Runs `git -C <root> args...`; Ok(trimmed stdout) or Err(message).
@@ -44,20 +53,25 @@ fn git(root: &Path, args: &[&str], timeout: Duration) -> Result<String, String> 
 
 /// The state file, when it holds an object (arrays count, as `typeof` says "object").
 pub fn read_state(file: &Path) -> Option<Value> {
+    if std::fs::metadata(file).ok()?.len() > MAX_STATE_BYTES {
+        return None;
+    }
     let v = jsjson::parse_bytes(&std::fs::read(file).ok()?).ok()?;
     matches!(v, Value::Object(_) | Value::Array(_)).then_some(v)
 }
 
-/// Writes the update state to `file`, creating its directory; errors are ignored.
-pub fn write_state(state: &Value, file: &Path) {
-    let _ = (|| -> std::io::Result<()> {
+/// Writes the update state to `file`, creating its directory; whether it was written. An error is
+/// otherwise ignored.
+pub fn write_state(state: &Value, file: &Path) -> bool {
+    (|| -> std::io::Result<()> {
         if let Some(dir) = file.parent() {
             std::fs::create_dir_all(dir)?;
         }
         let temp = temp_name(file);
         std::fs::write(&temp, jsjson::to_bytes(state))?;
         rename_over(&temp, file)
-    })();
+    })()
+    .is_ok()
 }
 
 /// Whether the last check is missing, unreadable, from the future, or at least `every_ms` old.
@@ -106,6 +120,8 @@ pub fn update_notice(state: Option<&Value>, current: Option<&str>) -> Option<Str
         return None;
     }
     let latest = state.get("latest").to_js_string().to_string_lossy();
+    // Printed to a terminal, and it came from a server or a file: only a plain version passes.
+    version_of_tag(&latest)?;
     if compare_versions(&latest, current) <= 0.0 {
         return None;
     }
@@ -203,9 +219,13 @@ fn version_at(root: &Path, git_ref: &str) -> Value {
 
 /// One update check, as the state file records it.
 pub fn check_for_update(root: &Path, now: f64) -> Value {
+    state_of_clone(root, inspect_clone(root), now)
+}
+
+fn state_of_clone(root: &Path, found: CloneCheck, now: f64) -> Value {
     let mut o = Object::new();
     o.insert("checkedAt", iso(now).into());
-    match inspect_clone(root) {
+    match found {
         CloneCheck::Ok { behind: true, remote, .. } => {
             let latest = version_at(root, "FETCH_HEAD");
             o.insert("available", Value::Bool(latest.truthy()));
@@ -220,6 +240,156 @@ pub fn check_for_update(root: &Path, now: f64) -> Value {
 /// [`check_for_update`] at the current time.
 pub fn check_for_update_now(root: &Path) -> Value {
     check_for_update(root, now_ms())
+}
+
+/// The releases address in effect: `JEV_RELEASE_URL`, else [`RELEASES_URL`].
+pub fn releases_url() -> String {
+    let set = crate::envx::get("JEV_RELEASE_URL").filter(|u| !u.is_empty());
+    set.map_or_else(|| RELEASES_URL.to_string(), |u| u.trim_end_matches('/').to_string())
+}
+
+/// The version a release tag names: `v1.2.3` or `1.2.3`, with an optional `-suffix` of letters,
+/// digits and dots. Anything else is None: the value arrives from the network and is printed to the
+/// terminal.
+pub fn version_of_tag(tag: &str) -> Option<&str> {
+    let version = tag.strip_prefix('v').unwrap_or(tag);
+    let (numbers, suffix) = match version.split_once('-') {
+        Some((n, s)) => (n, Some(s)),
+        None => (version, None),
+    };
+    let digits = |p: &str| !p.is_empty() && p.len() <= 9 && p.bytes().all(|b| b.is_ascii_digit());
+    let numbers_ok = numbers.split('.').count() == 3 && numbers.split('.').all(digits);
+    let suffix_ok = suffix
+        .is_none_or(|s| !s.is_empty() && s.len() <= 32 && s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'.'));
+    (numbers_ok && suffix_ok).then_some(version)
+}
+
+/// The latest release's version: `<releases>/latest` redirects to `.../tag/<tag>`, so a request
+/// for the headers alone answers it, with no API and no body to parse. Redirects on the way there
+/// (a renamed repository) are followed, never from `https` to `http`. None on any failure, or when
+/// `releases` is not an `http(s)` address or does not redirect (a `file://` mirror).
+pub async fn latest_release(releases: &str) -> Option<String> {
+    let mut url = Url::parse(&format!("{releases}/latest")).ok()?;
+    let request = async {
+        for _ in 0..=MAX_REDIRECTS {
+            let location = redirect_of(&url).await?;
+            if let Some((_, tag)) = location.rsplit_once("/tag/") {
+                return version_of_tag(tag).map(str::to_string);
+            }
+            let next = Url::parse(&location).ok()?;
+            if url.https && !next.https {
+                return None;
+            }
+            url = next;
+        }
+        None
+    };
+    tokio::time::timeout(RELEASE_TIMEOUT, request).await.ok().flatten()
+}
+
+/// Where a `HEAD` of `url` redirects to.
+async fn redirect_of(url: &Url) -> Option<String> {
+    let mut send = connect(url).await.ok()?;
+    let request = hyper::Request::builder()
+        .method("HEAD")
+        .uri(&url.pathname)
+        .header("host", url.host())
+        .header("user-agent", format!("jev-claude/{}", crate::repo::release_version()))
+        .body(http_body_util::Full::new(Bytes::new()))
+        .ok()?;
+    let response = send.send_request(request).await.ok()?;
+    if !response.status().is_redirection() {
+        return None;
+    }
+    response.headers().get("location")?.to_str().ok().map(str::to_string)
+}
+
+/// One release check for an install that is not a git clone, as the state file records it. When the
+/// release could not be read, what the `previous` check found is kept.
+pub fn release_state(current: Option<&str>, latest: Option<&str>, previous: Option<&Value>, now: f64) -> Value {
+    let mut o = Object::new();
+    o.insert("checkedAt", iso(now).into());
+    if let Some(latest) = latest {
+        let newer = current.is_some_and(|c| compare_versions(latest, c) > 0.0);
+        o.insert("available", Value::Bool(newer));
+        o.insert("latest", latest.into());
+    } else {
+        match previous.map(|p| (p.get("available"), p.get("latest"))) {
+            Some((available, latest)) if latest.truthy() => {
+                o.insert("available", available.clone());
+                o.insert("latest", latest.clone());
+            }
+            _ => o.insert("available", Value::Bool(false)),
+        }
+    }
+    Value::Object(o)
+}
+
+/// The look `jev-update-check` makes: [`check_for_update`] for a git clone, and the latest release
+/// against the installed version for everything else. The state names the install it is about, as
+/// every install of a user shares the one file. A look that got nowhere keeps the last finding.
+pub async fn check_install(root: &Path, releases: &str, previous: Option<&Value>) -> Value {
+    let previous = previous.filter(|p| is_about(p, root));
+    let current = crate::repo::version_in(root);
+    let mut state = if root.join(".git").exists() {
+        match inspect_clone(root) {
+            CloneCheck::Refused(reason) if reason.starts_with("could not reach origin") => {
+                release_state(current.as_deref(), None, previous, now_ms())
+            }
+            found => state_of_clone(root, found, now_ms()),
+        }
+    } else {
+        let latest = latest_release(releases).await;
+        release_state(current.as_deref(), latest.as_deref(), previous, now_ms())
+    };
+    if let Value::Object(o) = &mut state {
+        o.insert("root", root_name(root).into());
+    }
+    state
+}
+
+fn root_name(root: &Path) -> String {
+    root.to_string_lossy().into_owned()
+}
+
+/// Whether a state is about `root`: it names it, or (written before states did) names none.
+fn is_about(state: &Value, root: &Path) -> bool {
+    state.get("root").as_str().is_none_or(|r| r.to_string_lossy() == root_name(root))
+}
+
+/// What a start does with the state file: the notice to print, and whether a new check is due. A
+/// due check is stamped at once, keeping what the last one found, so that starts made while it runs
+/// (or after it fails) do not start another for [`CHECK_EVERY_MS`]. A state that cannot be stamped
+/// starts none, or every start would.
+pub fn launch_check(root: &Path, file: &Path, now: f64) -> (Option<String>, bool) {
+    let state = read_state(file).filter(|s| is_about(s, root));
+    let notice = update_notice(state.as_ref(), crate::repo::version_in(root).as_deref());
+    let mut due = is_check_due(state.as_ref(), now, CHECK_EVERY_MS);
+    if due {
+        let mut stamped = match state {
+            Some(Value::Object(o)) => o,
+            _ => Object::new(),
+        };
+        stamped.insert("checkedAt", iso(now).into());
+        stamped.insert("root", root_name(root).into());
+        due = write_state(&Value::Object(stamped), file);
+    }
+    (notice, due)
+}
+
+/// Whether a start should look for a newer release: a session in a terminal, started by a person,
+/// who has not turned it off.
+#[allow(clippy::fn_params_excessive_bools)] // the four facts of a start, named at the one call
+pub fn wants_check(interactive: bool, passthrough: bool, wrapper: bool, turned_off: bool) -> bool {
+    interactive && !passthrough && !wrapper && !turned_off
+}
+
+/// The status line's word on a newer release, when the last check found one for `root`.
+pub fn status_segment(root: &Path, file: &Path) -> Option<String> {
+    let state = read_state(file).filter(|s| is_about(s, root))?;
+    update_notice(Some(&state), crate::repo::version_in(root).as_deref())?;
+    let latest = state.get("latest").to_js_string().to_string_lossy();
+    Some(format!("update {latest}: jev-claude --update"))
 }
 
 /// Whether these changed files (paths from `git diff --name-only`, so always `/`-separated) mean the
