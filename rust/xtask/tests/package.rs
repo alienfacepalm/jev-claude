@@ -24,7 +24,7 @@ fn every_skill_in_the_repository_ships_as_one_that_runs_a_native_program_and_not
         .map(|e| e.file_name().into_string().unwrap())
         .collect();
     names.sort();
-    assert_eq!(names, ["jev-calibrate", "jev-explain", "jev-legend"]);
+    assert_eq!(names, ["jev-calibrate", "jev-claude-calibrate", "jev-explain", "jev-legend"]);
     for name in &names {
         let out = packaged_skill(&skill_text(name), name).unwrap();
         let call = out.lines().find_map(|line| line.strip_prefix("!`")).unwrap();

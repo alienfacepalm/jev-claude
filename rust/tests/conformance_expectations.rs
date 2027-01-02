@@ -166,7 +166,7 @@ fn the_static_menu_is_what_the_golden_cases_give_for_an_empty_account_catalog() 
     let menu = menu("static");
     same(&menu, golden_case("claude-models", "empty").at("expected"), "claude-models empty");
     same(&menu, golden_case("newest-per-tier", "empty").at("expected"), "newest-per-tier empty");
-    assert_eq!(ids(&menu), ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1"]);
+    assert_eq!(ids(&menu), ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"]);
 }
 
 #[test]
@@ -308,7 +308,7 @@ fn the_user_picked_turn_has_the_captured_turns_prompt_keys_and_label() {
 
 #[test]
 fn the_forwarded_body_of_the_captured_request_is_the_golden_tier_rewrite_with_the_golden_sanitised_tools() {
-    for (tier, id) in [("haiku", HAIKU), ("sonnet", SONNET)] {
+    for (tier, id) in [("haiku", HAIKU), ("sonnet", TABLE_SONNET)] {
         let want = golden_rewrite(&format!("captured request to {tier}, no env"));
         same_forwarded(
             &rewritten(&captured(), tier, Some(id)),
@@ -338,7 +338,7 @@ fn the_continuation_and_sub_agent_bodies_are_the_golden_rewrites_with_their_own_
     same_forwarded(&rewritten(&next, "haiku", Some(HAIKU)), &want, "the continuation on Haiku");
     let sub = sub_agent();
     let want = golden_rewrite_with_messages("captured request to sonnet, no env", &sub);
-    same_forwarded(&rewritten(&sub, "sonnet", Some(SONNET)), &want, "the sub-agent turn on Sonnet");
+    same_forwarded(&rewritten(&sub, "sonnet", Some(TABLE_SONNET)), &want, "the sub-agent turn on Sonnet");
 }
 
 #[test]
@@ -347,7 +347,7 @@ fn the_auxiliary_and_throwing_bodies_get_the_golden_sonnet_floor() {
     // to strip, so the default tier's rewrite is the golden `sonnet floor named` rule alone.
     for (body, what) in [(auxiliary(), "the auxiliary call"), (throwing(), "the throwing body")] {
         let want = golden_rule("sonnet floor named", &body);
-        assert_eq!(rewritten(&body, "sonnet", Some(SONNET)), stringify(&want), "{what}");
+        assert_eq!(rewritten(&body, "sonnet", Some(TABLE_SONNET)), stringify(&want), "{what}");
     }
 }
 
@@ -388,12 +388,12 @@ fn every_entry_in_the_file_has_a_cross_check() {
     let next = continuation(&captured());
     let checked = [
         forwarded_sha(&captured(), "haiku", Some(HAIKU)),
-        forwarded_sha(&captured(), "sonnet", Some(SONNET)),
+        forwarded_sha(&captured(), "sonnet", Some(TABLE_SONNET)),
         forwarded_sha(&captured(), "opus", Some("claude-opus-6")),
         forwarded_sha(&next, "haiku", Some(HAIKU)),
-        forwarded_sha(&sub_agent(), "sonnet", Some(SONNET)),
-        forwarded_sha(&auxiliary(), "sonnet", Some(SONNET)),
-        forwarded_sha(&throwing(), "sonnet", Some(SONNET)),
+        forwarded_sha(&sub_agent(), "sonnet", Some(TABLE_SONNET)),
+        forwarded_sha(&auxiliary(), "sonnet", Some(TABLE_SONNET)),
+        forwarded_sha(&throwing(), "sonnet", Some(TABLE_SONNET)),
         forwarded_sha(&manual(), "nonsense", None),
     ];
     let mut checked: Vec<String> = checked.into_iter().collect();

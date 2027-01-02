@@ -18,7 +18,7 @@ jev-claude/
 ├─ .github/workflows/    # ci.yml (every job, then the release)
 ├─ .github/actions/  .github/scripts/   # the release-target composite action; CI scripts (static linking, skill lines, build-msi.ps1, test-msi.ps1)
 ├─ installer/windows/    # jev-claude.wxs: the WiX source of the Windows installer (MSI)
-├─ .claude/skills/       # /jev-calibrate, /jev-explain, /jev-legend
+├─ .claude/skills/       # /jev-calibrate, /jev-claude-calibrate, /jev-explain, /jev-legend
 ├─ plugin/  .claude-plugin/   # the jev-installer plugin and its marketplace entry
 ├─ install.sh  install.ps1    # the installers (macOS, Linux, WSL, Git Bash / Windows PowerShell)
 ├─ conformance/          # frozen golden cases, fixtures and the vendored env-file parser (test data)

@@ -121,7 +121,7 @@ or plugin session.
 
 ```text
 bin/                          the seven programs
-.claude/skills/               /jev-calibrate, /jev-explain, /jev-legend
+.claude/skills/               /jev-calibrate, /jev-claude-calibrate, /jev-explain, /jev-legend
 package.json                  name jev-router and the release version, nothing else (SPEC 1.2, 2.3)
 .env.example  LICENSE
 ```

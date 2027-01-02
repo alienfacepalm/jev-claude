@@ -10,22 +10,22 @@
           "description": "claude-haiku-5-5"
         },
         {
-          "id": "claude-sonnet-5-5",
+          "id": "claude-sonnet-5-6",
           "tier": "sonnet",
           "releasedAt": "",
-          "description": "claude-sonnet-5-5"
+          "description": "claude-sonnet-5-6"
         },
         {
-          "id": "claude-opus-5-5",
+          "id": "claude-opus-5-6",
           "tier": "opus",
           "releasedAt": "",
-          "description": "claude-opus-5-5"
+          "description": "claude-opus-5-6"
         },
         {
-          "id": "claude-fable-5-1",
+          "id": "claude-fable-5-2",
           "tier": "fable",
           "releasedAt": "",
-          "description": "claude-fable-5-1"
+          "description": "claude-fable-5-2"
         }
       ]
     },
@@ -37,22 +37,22 @@
         "description": "claude-haiku-5-5"
       },
       {
-        "id": "claude-sonnet-5-5",
+        "id": "claude-sonnet-5-6",
         "tier": "sonnet",
         "releasedAt": "",
-        "description": "claude-sonnet-5-5"
+        "description": "claude-sonnet-5-6"
       },
       {
-        "id": "claude-opus-5-5",
+        "id": "claude-opus-5-6",
         "tier": "opus",
         "releasedAt": "",
-        "description": "claude-opus-5-5"
+        "description": "claude-opus-5-6"
       },
       {
-        "id": "claude-fable-5-1",
+        "id": "claude-fable-5-2",
         "tier": "fable",
         "releasedAt": "",
-        "description": "claude-fable-5-1"
+        "description": "claude-fable-5-2"
       }
     ]
   },

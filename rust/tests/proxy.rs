@@ -471,7 +471,7 @@ fn routing_to_opus_leaves_thinking_and_effort_intact() {
         "opus",
         &EnvMap::new(),
     );
-    assert_eq!(body.get("model"), &s("claude-opus-5-5"));
+    assert_eq!(body.get("model"), &s("claude-opus-5-6"));
     assert_eq!(body.get("thinking"), &json(r#"{"type":"adaptive"}"#));
     assert_eq!(body.get("output_config"), &json(r#"{"effort":"medium"}"#));
 }

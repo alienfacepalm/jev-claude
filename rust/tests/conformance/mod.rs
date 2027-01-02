@@ -212,6 +212,8 @@ pub fn default_answer() -> Answer {
 
 pub const HAIKU: &str = "claude-haiku-5-5";
 pub const SONNET: &str = "claude-sonnet-5-5";
+/// The tier table's Sonnet: what a static menu (no account catalog) offers and a default-tier turn runs on.
+pub const TABLE_SONNET: &str = "claude-sonnet-5-6";
 
 /// A fake Jev. The prewarm `HEAD` is recorded with everything else; `posts` is the real calls.
 pub struct Jev {

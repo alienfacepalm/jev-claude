@@ -28,14 +28,14 @@ pub const TIERS: [Tier; 4] = [
     Tier { name: "haiku", id: "claude-haiku-5-5", family: "haiku", thinking: false, effort: false, floor: None },
     Tier {
         name: "sonnet",
-        id: "claude-sonnet-5-5",
+        id: "claude-sonnet-5-6",
         family: "sonnet",
         thinking: true,
         effort: true,
         floor: Some("high"),
     },
-    Tier { name: "opus", id: "claude-opus-5-5", family: "opus", thinking: true, effort: true, floor: Some("medium") },
-    Tier { name: "fable", id: "claude-fable-5-1", family: "fable", thinking: true, effort: true, floor: Some("high") },
+    Tier { name: "opus", id: "claude-opus-5-6", family: "opus", thinking: true, effort: true, floor: Some("medium") },
+    Tier { name: "fable", id: "claude-fable-5-2", family: "fable", thinking: true, effort: true, floor: Some("high") },
 ];
 
 /// Effort levels, lowest first.

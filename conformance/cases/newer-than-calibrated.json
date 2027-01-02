@@ -309,7 +309,7 @@
           "id": "claude-opus-6-1"
         },
         {
-          "id": "claude-fable-5-2"
+          "id": "claude-fable-5-3"
         }
       ]
     },
@@ -317,7 +317,7 @@
       "claude-opus-6-1",
       "claude-sonnet-6",
       "claude-haiku-5-6",
-      "claude-fable-5-2"
+      "claude-fable-5-3"
     ]
   },
   {
