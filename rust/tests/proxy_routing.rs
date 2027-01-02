@@ -129,14 +129,14 @@ async fn an_unwritable_jev_dump_path_does_not_stop_the_turn_being_routed() {
 /// "tool-call continuations keep the tier the turn was routed to"
 #[tokio::test]
 async fn tool_call_continuations_keep_the_tier_the_turn_was_routed_to() {
-    let h = harness(|_| "claude-sonnet-5-5", 0.92).await;
+    let h = harness(|_| "claude-sonnet-5-6", 0.92).await;
     let opening = real_request();
     h.post(&opening).await;
     h.post(&continuation(&opening)).await;
     h.post(&continuation(&opening)).await;
     assert_eq!(h.prompts.lock().unwrap().len(), 1, "Jev is asked once per turn, not once per tool call");
     let models: Vec<Value> = h.bodies().iter().map(|b| b.get("model").clone()).collect();
-    assert_eq!(models, vec![s("claude-sonnet-5-5"); 3]);
+    assert_eq!(models, vec![s("claude-sonnet-5-6"); 3]);
 }
 
 /// "the main thread keeps its tier after more than 50 sub-agents start"
@@ -144,7 +144,7 @@ async fn tool_call_continuations_keep_the_tier_the_turn_was_routed_to() {
 async fn the_main_thread_keeps_its_tier_after_more_than_50_sub_agents_start() {
     let h = harness(
         |prompt| {
-            if prompt.starts_with("Search the codebase") { "claude-haiku-5-5" } else { "claude-sonnet-5-5" }
+            if prompt.starts_with("Search the codebase") { "claude-haiku-5-5" } else { "claude-sonnet-5-6" }
         },
         0.9,
     )
@@ -164,5 +164,5 @@ async fn the_main_thread_keeps_its_tier_after_more_than_50_sub_agents_start() {
         h.post(&sub).await;
     }
     h.post(&continuation(&main)).await;
-    assert_eq!(h.bodies().last().unwrap().get("model"), &s("claude-sonnet-5-5"), "not reset to the default");
+    assert_eq!(h.bodies().last().unwrap().get("model"), &s("claude-sonnet-5-6"), "not reset to the default");
 }

@@ -61,7 +61,7 @@ fn a_routed_turn_the_jev_request_the_rewritten_request_the_status_file_and_the_s
             prompt, "rename the variable x to count in utils.js",
             "reminders stripped and the trailing system message skipped"
         );
-        let request = jev_request(&prompt, SONNET, context_tokens_of(&body), &menu("static"));
+        let request = jev_request(&prompt, TABLE_SONNET, context_tokens_of(&body), &menu("static"));
         assert_eq!(jev.posts().len(), 1, "Jev is asked once");
         assert_jev_call(&jev.posts()[0], &request, None);
 
@@ -108,7 +108,7 @@ fn an_auxiliary_call_is_not_routed_a_tool_continuation_keeps_the_tier_and_a_sub_
     run(|ctx| {
         let session = "harness-continuation";
         let main_answer = jev_answer(HAIKU, 0.92, [2, 3, 1]);
-        let sub_answer = jev_answer(SONNET, 0.81, [4, 4, 5]);
+        let sub_answer = jev_answer(TABLE_SONNET, 0.81, [4, 4, 5]);
         let (a, b) = (main_answer.clone(), sub_answer.clone());
         let answer: Answer = Arc::new(move |req: &Json| match req.at("state").at("request").as_str() {
             Some(MAIN_TASK) => JevReply::Ok(a.clone()),
@@ -134,7 +134,7 @@ fn an_auxiliary_call_is_not_routed_a_tool_continuation_keeps_the_tier_and_a_sub_
         assert_eq!(jev.posts().len(), 0, "no Jev call for a call without tools");
         assert_eq!(
             upstream.request(0).text(),
-            rewritten(&aux, "sonnet", Some(SONNET)),
+            rewritten(&aux, "sonnet", Some(TABLE_SONNET)),
             "the default tier, with its effort"
         );
         assert!(proxy.file_of(session).is_none(), "nothing recorded");
@@ -157,16 +157,23 @@ fn an_auxiliary_call_is_not_routed_a_tool_continuation_keeps_the_tier_and_a_sub_
         post(&proxy, &sub);
         let to = now_ms();
         assert_eq!(jev.posts().len(), 2);
-        let sub_request = jev_request(SUB_TASK, SONNET, context_tokens_of(&sub), &menu("static"));
+        let sub_request = jev_request(SUB_TASK, TABLE_SONNET, context_tokens_of(&sub), &menu("static"));
         assert_jev_call(&jev.posts()[1], &sub_request, None);
-        assert_eq!(upstream.request(3).text(), rewritten(&sub, "sonnet", Some(SONNET)));
+        assert_eq!(upstream.request(3).text(), rewritten(&sub, "sonnet", Some(TABLE_SONNET)));
 
         let (main_key, sub_key) = (key_of(&body), key_of(&sub));
         let (main_label, sub_label) = (label_of(&body), label_of(&sub));
-        let main_request = jev_request(&prompt_of(&body), SONNET, context_tokens_of(&body), &menu("static"));
+        let main_request = jev_request(&prompt_of(&body), TABLE_SONNET, context_tokens_of(&body), &menu("static"));
         let first = routed_status(&body, "haiku", HAIKU, Some(&main_answer), "jev", &main_request, Json::Null);
-        let second =
-            routed_status(&sub, "sonnet", SONNET, Some(&sub_answer), "jev/no-change", &sub_request, "high".into());
+        let second = routed_status(
+            &sub,
+            "sonnet",
+            TABLE_SONNET,
+            Some(&sub_answer),
+            "jev/no-change",
+            &sub_request,
+            "high".into(),
+        );
         let expected = second.with(vec![
             (
                 "agents",
@@ -174,7 +181,15 @@ fn an_auxiliary_call_is_not_routed_a_tool_continuation_keeps_the_tier_and_a_sub_
                     (main_key.as_str(), agent_entry(&main_label, true, "haiku", HAIKU, 0.92.into(), Json::Null, "jev")),
                     (
                         sub_key.as_str(),
-                        agent_entry(&sub_label, false, "sonnet", SONNET, 0.81.into(), "high".into(), "jev/no-change"),
+                        agent_entry(
+                            &sub_label,
+                            false,
+                            "sonnet",
+                            TABLE_SONNET,
+                            0.81.into(),
+                            "high".into(),
+                            "jev/no-change",
+                        ),
                     ),
                 ]),
             ),
@@ -190,7 +205,7 @@ fn an_auxiliary_call_is_not_routed_a_tool_continuation_keeps_the_tier_and_a_sub_
 
         let line = run_status_line(&proxy.env, &proxy.cwd, &status_input(&proxy, session, vec![]));
         let want = format!(
-            "{} {GREEN}Haiku 5.5{RESET} {DIM}(92%){RESET}{}{} {CYAN}Sonnet 5.5{RESET}{}",
+            "{} {GREEN}Haiku 5.5{RESET} {DIM}(92%){RESET}{}{} {CYAN}Sonnet 5.6{RESET}{}",
             icon("✧✦"),
             sep(),
             icon("✦"),
@@ -261,23 +276,23 @@ fn a_jev_answer_naming_a_model_that_is_not_on_the_menu_counts_as_no_answer() {
         post(&proxy, &body);
         let to = now_ms();
 
-        let request = jev_request(&prompt_of(&body), SONNET, context_tokens_of(&body), &menu("static"));
+        let request = jev_request(&prompt_of(&body), TABLE_SONNET, context_tokens_of(&body), &menu("static"));
         assert_jev_call(&jev.posts()[0], &request, None);
         assert_eq!(
             upstream.request(0).text(),
-            rewritten(&body, "sonnet", Some(SONNET)),
+            rewritten(&body, "sonnet", Some(TABLE_SONNET)),
             "the current tier, never the sentinel"
         );
 
         let (key, label) = (key_of(&body), label_of(&body));
         let reason = "jev-unavailable/no-change";
-        let decision = routed_status(&body, "sonnet", SONNET, Some(&answer), reason, &request, "high".into());
+        let decision = routed_status(&body, "sonnet", TABLE_SONNET, Some(&answer), reason, &request, "high".into());
         let expected = decision.with(vec![
             (
                 "agents",
                 obj(vec![(
                     key.as_str(),
-                    agent_entry(&label, true, "sonnet", SONNET, 0.9.into(), "high".into(), reason),
+                    agent_entry(&label, true, "sonnet", TABLE_SONNET, 0.9.into(), "high".into(), reason),
                 )]),
             ),
             ("history", Json::Arr(vec![history_item(&decision, &key, &label, true)])),
@@ -285,7 +300,7 @@ fn a_jev_answer_naming_a_model_that_is_not_on_the_menu_counts_as_no_answer() {
         assert_status_file(proxy.file_of(session), &expected, from, to);
         let line = run_status_line(&proxy.env, &proxy.cwd, &status_input(&proxy, session, vec![]));
         let want = format!(
-            "{} {CYAN}Sonnet 5.5{RESET} {DIM}(90%){RESET}{}{} high {DIM}(router offline){RESET}{}",
+            "{} {CYAN}Sonnet 5.6{RESET} {DIM}(90%){RESET}{}{} high {DIM}(router offline){RESET}{}",
             icon("✧✦"),
             sep(),
             icon("◔"),
@@ -307,21 +322,21 @@ fn when_jev_fails_after_its_one_retry_the_turn_runs_on_the_default_tier() {
         let to = now_ms();
 
         assert_eq!(res.status, 200, "a Jev failure never reaches the user's request");
-        let request = jev_request(&prompt_of(&body), SONNET, context_tokens_of(&body), &menu("static"));
+        let request = jev_request(&prompt_of(&body), TABLE_SONNET, context_tokens_of(&body), &menu("static"));
         assert_eq!(jev.posts().len(), 2, "one attempt and one retry on a 500");
         assert_jev_call(&jev.posts()[0], &request, None);
         assert_jev_call(&jev.posts()[1], &request, Some(1));
-        assert_eq!(upstream.request(0).text(), rewritten(&body, "sonnet", Some(SONNET)));
+        assert_eq!(upstream.request(0).text(), rewritten(&body, "sonnet", Some(TABLE_SONNET)));
 
         let (key, label) = (key_of(&body), label_of(&body));
         let reason = "jev-unavailable/no-change";
-        let decision = routed_status(&body, "sonnet", SONNET, None, reason, &request, "high".into());
+        let decision = routed_status(&body, "sonnet", TABLE_SONNET, None, reason, &request, "high".into());
         let expected = decision.with(vec![
             (
                 "agents",
                 obj(vec![(
                     key.as_str(),
-                    agent_entry(&label, true, "sonnet", SONNET, Json::Null, "high".into(), reason),
+                    agent_entry(&label, true, "sonnet", TABLE_SONNET, Json::Null, "high".into(), reason),
                 )]),
             ),
             ("history", Json::Arr(vec![history_item(&decision, &key, &label, true)])),
@@ -329,7 +344,7 @@ fn when_jev_fails_after_its_one_retry_the_turn_runs_on_the_default_tier() {
         assert_status_file(proxy.file_of(session), &expected, from, to);
         let line = run_status_line(&proxy.env, &proxy.cwd, &status_input(&proxy, session, vec![]));
         let want = format!(
-            "{} {CYAN}Sonnet 5.5{RESET}{}{} high {DIM}(router offline){RESET}{}",
+            "{} {CYAN}Sonnet 5.6{RESET}{}{} high {DIM}(router offline){RESET}{}",
             icon("✧✦"),
             sep(),
             icon("◔"),
@@ -388,7 +403,7 @@ fn malformed_and_non_object_bodies_are_forwarded_never_the_sentinel() {
         ]);
         send_json(proxy.port, "/v1/messages", CLIENT_HEADERS, &broken);
         let last = upstream.requests().last().cloned().expect("a forwarded request");
-        assert_eq!(last.text(), rewritten(&broken, "sonnet", Some(SONNET)));
+        assert_eq!(last.text(), rewritten(&broken, "sonnet", Some(TABLE_SONNET)));
         assert_eq!(jev.posts().len(), 0, "nothing was asked");
         assert!(proxy.file_of("harness-broken").is_none(), "and nothing recorded");
     });

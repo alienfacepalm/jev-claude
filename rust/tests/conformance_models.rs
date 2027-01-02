@@ -27,7 +27,7 @@ const REQUEST_HEADERS: &[(&str, &str)] = &[
 ];
 
 /// The configured models, which calibration falls back to.
-const STATIC_IDS: [&str; 4] = ["claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-1"];
+const STATIC_IDS: [&str; 4] = ["claude-haiku-5-5", "claude-sonnet-5-6", "claude-opus-5-6", "claude-fable-5-2"];
 
 /// One reply of the catalog endpoint.
 #[derive(Clone)]
@@ -241,7 +241,7 @@ fn a_cache_from_another_upstream_or_a_damaged_one_is_not_used() {
                 setup(ctx, Opts { status_files: vec![("catalog-cache.json", cache)], ..Opts::default() });
             let body = fixture_body("harness-cache-unused");
             send_json(proxy.port, FIXTURE.at("url").str(), CLIENT_HEADERS, &body);
-            let request = jev_request(&prompt_of(&body), SONNET, context_tokens_of(&body), &menu("static"));
+            let request = jev_request(&prompt_of(&body), TABLE_SONNET, context_tokens_of(&body), &menu("static"));
             assert_jev_call(&jev.posts()[0], &request, None);
         });
     }
@@ -301,5 +301,38 @@ fn a_live_catalog_replaces_the_cached_one_and_a_conversation_leaves_a_model_no_l
         );
         // Jev's answer is no longer on the menu, so the conversation stays on Opus, now Opus 6.
         assert_eq!(upstream_model(&upstream, 2), "claude-opus-6");
+    });
+}
+
+/// A turn whose only message is a tool result: no prompt of its own, so nothing to route.
+fn unrouted(session: &str) -> Json {
+    let mut body = fixture_body(session);
+    let messages = body.at_mut("messages").arr_mut();
+    messages.truncate(1);
+    messages[0] = json(r#"{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}"#);
+    body
+}
+
+/// A turn with no prompt of its own (a tool result) is not routed, so its model is the default
+/// tier's: the newest Sonnet the cached catalog offers, and the tier table's only without one.
+#[test]
+fn an_unrouted_turn_runs_on_the_default_tiers_newest_cached_model_not_the_tier_table() {
+    run(|ctx| {
+        let Setup { jev: _jev, upstream, proxy } = setup(
+            ctx,
+            Opts {
+                upstream: Some(upstream_with(vec![reply(200, "{}")])),
+                status_files: vec![("catalog-cache.json", CACHED)],
+                ..Opts::default()
+            },
+        );
+        send_json(proxy.port, FIXTURE.at("url").str(), CLIENT_HEADERS, &unrouted("harness-cached-default"));
+        assert_eq!(upstream_model(&upstream, 0), SONNET, "the cache's Sonnet, not the table's");
+    });
+    run(|ctx| {
+        let Setup { jev: _jev, upstream, proxy } =
+            setup(ctx, Opts { upstream: Some(upstream_with(vec![reply(200, "{}")])), ..Opts::default() });
+        send_json(proxy.port, FIXTURE.at("url").str(), CLIENT_HEADERS, &unrouted("harness-table-default"));
+        assert_eq!(upstream_model(&upstream, 0), TABLE_SONNET, "with no catalog the tier table answers");
     });
 }

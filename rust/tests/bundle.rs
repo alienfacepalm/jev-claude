@@ -61,7 +61,7 @@ fn the_bundles_skills_call_native_programs_that_exist() {
         seen.push(name);
     }
     seen.sort();
-    assert_eq!(seen, ["jev-calibrate", "jev-explain", "jev-legend"]);
+    assert_eq!(seen, ["jev-calibrate", "jev-claude-calibrate", "jev-explain", "jev-legend"]);
 }
 
 /// Stages the bundle under `base`, then runs jev-check and the launcher from it with no clone and no

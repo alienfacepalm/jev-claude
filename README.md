@@ -381,9 +381,9 @@ For each new prompt, Jev scores the work and picks a tier:
 | Tier | Model | Best for | Cost per completed task |
 | --- | --- | --- | --- |
 | Haiku | Claude Haiku 5.5 | Trivial, mechanical edits | Cheapest; does no reasoning |
-| Sonnet | Claude Sonnet 5.5 | Well-scoped changes, bugs with a known cause, tests, documents and analysis | About 40-60% less than Opus |
-| Opus | Claude Opus 5.5 | Open-ended or multi-step coding, unknown-cause bugs, security, migrations, judgement calls | About 1.6-2.6x Sonnet |
-| Fable | Claude Fable 5.1 | Long-horizon autonomous work, problems a strong model has already failed at, adversarial reviews of plans | Most expensive ($10 / $50 per million tokens) |
+| Sonnet | Claude Sonnet 5.6 | Well-scoped changes, bugs with a known cause, tests, documents and analysis | About 40-60% less than Opus |
+| Opus | Claude Opus 5.6 | Open-ended or multi-step coding, unknown-cause bugs, security, migrations, judgement calls | About 1.6-2.6x Sonnet |
+| Fable | Claude Fable 5.2 | Long-horizon autonomous work, problems a strong model has already failed at, adversarial reviews of plans | Most expensive ($10 / $50 per million tokens) |
 
 The costs are per completed task, not per token: a model that costs twice as much per token can
 use fewer tokens. They come from Anthropic's and Artificial Analysis's published measurements
@@ -428,8 +428,8 @@ a bold symbol in the terminal's own text colour, so it contrasts with any backgr
 `≡` context):
 
 ```text
-✧✦ Sonnet 5.5 (94%) · ◔ high · ❐ my-project · ≡ 8% · ~/work/my-project
-✧✦ Opus 5.5 (91%) · ◔ medium (keeping the cache) · ✦ Haiku 5.5,Sonnet 5.5 · ❐ my-project · ≡ 34% · ~/work/my-project
+✧✦ Sonnet 5.6 (94%) · ◔ high · ❐ my-project · ≡ 8% · ~/work/my-project
+✧✦ Opus 5.6 (91%) · ◔ medium (keeping the cache) · ✦ Haiku 5.5,Sonnet 5.6 · ❐ my-project · ≡ 34% · ~/work/my-project
 ☞ manual Opus 4.6 · ❐ my-project · ≡ 21% · ~/work/my-project
 ```
 
@@ -450,7 +450,7 @@ shows as at least 1% fills the first), and the percentage used. The value is dim
 plenty left and turns bold from 70%:
 
 ```text
-✧✦ Sonnet 5.5 (94%) · ◔ high · ❐ my-project · ≡ 8% · 5h ▰▰▱▱ 41% · 7d ▰▱▱▱ 12% · ~/work/my-project
+✧✦ Sonnet 5.6 (94%) · ◔ high · ❐ my-project · ≡ 8% · 5h ▰▰▱▱ 41% · 7d ▰▱▱▱ 12% · ~/work/my-project
 ```
 
 Claude Code reports these limits only to claude.ai Pro and Max accounts, and only after the first
@@ -469,7 +469,7 @@ draw. The branch uses the Powerline glyph (U+E0A0) that zsh themes such as agnos
 draw, so it needs a Powerline or Nerd Font in your terminal:
 
 ```text
-✧✦ Sonnet 5.5 (94%) · ◔ high · ❐ my-project ·  fix/login · ⌂ login-fix · ≡ 8% · ~/work/my-project
+✧✦ Sonnet 5.6 (94%) · ◔ high · ❐ my-project ·  fix/login · ⌂ login-fix · ≡ 8% · ~/work/my-project
 ```
 
 Run `/jev-legend` for a key to what each symbol means. It is drawn from the same symbols the line
@@ -483,7 +483,7 @@ notice means the costs and guidance were measured on the previous one, and a jev
 will bring tuning for it. Only new versions of known models are noticed, not new model names.
 
 The legacy Windows console (the old cmd.exe and PowerShell window) cannot draw the glyphs, so there
-the line falls back to words (`model Sonnet 5.5 (94%) · effort high · dir my-project · …`).
+the line falls back to words (`model Sonnet 5.6 (94%) · effort high · dir my-project · …`).
 Set `JEV_ICONS=symbols` or `text` to choose yourself.
 
 An existing custom `statusLine` in your Claude Code settings is kept. Set `JEV_NO_STATUSLINE=1` to
@@ -502,8 +502,8 @@ Jev Router setup check (read-only: nothing was changed)
 
 Routing      on - Jev Router picks a model for each turn
 Claude       your Claude Code sign-in
-Tuned for    haiku claude-haiku-5-5, sonnet claude-sonnet-5-5, opus claude-opus-5-5, fable claude-fable-5-1
-Your account claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5, claude-fable-5-1 (as of 2026-10-14 12:00:00 UTC)
+Tuned for    haiku claude-haiku-5-5, sonnet claude-sonnet-5-6, opus claude-opus-5-6, fable claude-fable-5-2
+Your account claude-haiku-5-5, claude-sonnet-5-6, claude-opus-5-6, claude-fable-5-2 (as of 2026-10-14 12:00:00 UTC)
 Newer models none - the router is tuned for the newest models your account offers
 Fable        offered when the work calls for it (bills extra usage credits; JEV_ALLOW_FABLE=0 turns it off)
 Mode         installed
@@ -515,6 +515,11 @@ model newer than the router was tuned for, `Newer models` names it and says to r
 installer again, which brings the tuning of the newest release. The report changes nothing. On the first plain launch, `jev-claude` offers to run it for you, once. The
 answer is kept in `~/.jev-router/first-run.json`; delete that file to be asked again. The offer is
 skipped in a project that defines its own `jev-calibrate` skill.
+
+`/jev-claude-calibrate` is the one-command check and update: it compares the installed version with the
+latest release and each tier's tuned model with the newest one your account offers, then runs the
+installer when a newer release exists (`/jev-claude-calibrate check` only reports). Routing uses the
+account's newest model per tier without it; the built-in model table is only the last resort.
 
 `/jev-calibrate` only ever reports, so it is safe in an installed copy. To re-tune the router, run
 `/jev-calibrate retune` in a clone you develop in, started with `JEV_ROOT` set to the clone (it

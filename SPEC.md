@@ -380,11 +380,16 @@ the assembled request.
 | name | id | family | thinking | effort | floor |
 | --- | --- | --- | --- | --- | --- |
 | haiku | `claude-haiku-5-5` | haiku | false | false | none |
-| sonnet | `claude-sonnet-5-5` | sonnet | true | true | high |
-| opus | `claude-opus-5-5` | opus | true | true | medium |
-| fable | `claude-fable-5-1` | fable | true | true | high |
+| sonnet | `claude-sonnet-5-6` | sonnet | true | true | high |
+| opus | `claude-opus-5-6` | opus | true | true | medium |
+| fable | `claude-fable-5-2` | fable | true | true | high |
 
 Order is cheapest first and defines `rankOf`. `EFFORTS = low, medium, high, xhigh, max`.
+
+The `id` is the model the tier was calibrated for and the last resort for a model id. A request
+that has no model of its own (an unrouted turn, or the fallback after a processing error) runs on
+the newest model of its tier in the routing catalog (7.1; the live catalog, else the catalog cache,
+8.3), and on `idOf(tier)` only when that catalog has none.
 
 ### 4.2 Functions
 
@@ -788,7 +793,7 @@ Header names compare case-insensitively everywhere; values pass through unchange
 Shape:
 
 ```json
-{ "tier": "opus", "prompt": "...", "model": "claude-opus-5-5", "confidence": 0.87,
+{ "tier": "opus", "prompt": "...", "model": "claude-opus-5-6", "confidence": 0.87,
   "metrics": { "taskComplexity": 0.5, "reasoningRequired": 0.4, "toolComplexity": 0.2, "contextSize": 0.01 },
   "reason": "jev", "jev": { "request": {}, "response": {} }, "effort": "high", "at": 1760000000000,
   "agents": { "<key>": { "label": "...", "main": true, "tier": "opus", "model": "...", "confidence": 0.87,

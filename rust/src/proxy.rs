@@ -293,6 +293,16 @@ pub fn newest_per_tier(models: &[Model]) -> Vec<Model> {
     out
 }
 
+/// The newest model of `tier` the routing catalog (live, else cached) offers; the tier table's id
+/// only when the catalog holds none or cannot be read.
+fn resolved_model(ctx: &Ctx, tier: &str) -> JsStr {
+    let catalog = ctx.shared.lock().unwrap().routing_catalog();
+    match claude_models(&catalog) {
+        Ok(all) => model_for_tier(&newest_per_tier(&all), tier),
+        Err(_) => id_of(tier).unwrap_or("").into(),
+    }
+}
+
 fn model_for_tier(models: &[Model], tier: &str) -> JsStr {
     models.iter().find(|m| m.tier == tier).map_or_else(|| id_of(tier).unwrap_or("").into(), |m| m.id.clone())
 }
@@ -810,7 +820,7 @@ async fn process(ctx: &Ctx, raw: &[u8]) -> Option<Vec<u8>> {
                 None => (None, None),
             };
             let tier = tier.unwrap_or_else(|| UNCERTAIN_DEFAULT.to_string());
-            let model = model.unwrap_or_else(|| id_of(&tier).unwrap_or("").into());
+            let model = model.unwrap_or_else(|| resolved_model(ctx, &tier));
             apply_tier(&mut body, &tier, Some(&model), &ProcessEnv);
             Some(jsjson::to_bytes(&body))
         }
@@ -977,10 +987,9 @@ async fn process_inner(
     }
     let (tier, model) = {
         let s = state.lock().unwrap();
-        let tier = s.tier.clone().unwrap_or_else(|| current.clone());
-        let model = s.model.clone().unwrap_or_else(|| id_of(&tier).unwrap_or("").into());
-        (tier, model)
+        (s.tier.clone().unwrap_or_else(|| current.clone()), s.model.clone())
     };
+    let model = model.unwrap_or_else(|| resolved_model(ctx, &tier));
     let from = body.get("model").to_js_string();
     debug(|| format!("{key} rewrite {from} -> {model}"));
     apply_tier(body, &tier, Some(&model), &ProcessEnv);
