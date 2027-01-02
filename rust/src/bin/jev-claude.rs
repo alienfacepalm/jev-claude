@@ -27,6 +27,8 @@ use std::sync::{Arc, Mutex};
 struct Cleanup {
     proxy: Option<ProxyHandle>,
     saved_model: Option<Value>,
+    /// The update notice, said again once Claude Code has left the screen.
+    notice: Option<String>,
 }
 
 impl Cleanup {
@@ -36,6 +38,10 @@ impl Cleanup {
         }
         if let Some(previous) = self.saved_model.take() {
             restore_saved_model(&previous, &USER_SETTINGS);
+        }
+        // Claude Code's full-screen view hides what was printed before it until it ends.
+        if let Some(notice) = self.notice.take() {
+            eprint(&format!("{notice}\n"));
         }
     }
 }
@@ -103,7 +109,17 @@ fn start_update_check() {
         "jev-update-check"
     }));
     command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
-    apply_child_env(&mut command, &[]);
+    // Not in the user's folder, which it would keep from being removed while it runs.
+    command.current_dir(home_dir());
+    // Nobody is watching it, so nothing it runs (git's fetch of a clone) may ask for a sign-in.
+    let mut quiet = vec![
+        ("GCM_INTERACTIVE".to_string(), "never".to_string()),
+        ("SSH_ASKPASS_REQUIRE".to_string(), "never".to_string()),
+    ];
+    if std::env::var_os("GIT_SSH_COMMAND").is_none() && std::env::var_os("GIT_SSH").is_none() {
+        quiet.push(("GIT_SSH_COMMAND".to_string(), "ssh -oBatchMode=yes".to_string()));
+    }
+    apply_child_env(&mut command, &quiet);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -311,14 +327,18 @@ async fn main() {
 
     let cwd = std::env::current_dir().unwrap_or_default();
     let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-    if let (Some(root), true, false, false) = (root, interactive, passthrough, as_wrapper) {
-        upgrade::remove_leftovers(root);
-        if !envx::truthy("JEV_NO_UPDATE_CHECK") {
+    let mut update_notice = None;
+    if let Some(root) = root {
+        if update::wants_check(interactive, passthrough, as_wrapper, false) {
+            upgrade::remove_leftovers(root);
+        }
+        if update::wants_check(interactive, passthrough, as_wrapper, envx::truthy("JEV_NO_UPDATE_CHECK")) {
             // Never waits on the network: the notice is what the last background check found.
             let (notice, due) = update::launch_check(root, &update::UPDATE_FILE, timefmt::now_ms());
-            if let Some(notice) = notice {
+            if let Some(notice) = &notice {
                 eprint(&format!("{notice}\n"));
             }
+            update_notice = notice;
             if due {
                 start_update_check();
             }
@@ -348,13 +368,14 @@ async fn main() {
     }
 
     ignore_interrupts();
-    let cleanup: SharedCleanup = Arc::new(Mutex::new(Cleanup::default()));
+    let cleanup: SharedCleanup = Arc::new(Mutex::new(Cleanup { notice: update_notice, ..Cleanup::default() }));
 
     if passthrough {
         // Nothing to set up: the subcommand runs on `extra_env` as it stands.
     } else if envx::truthy("JEV_API_KEY") || envx::truthy("TYPESAFE_API_KEY") {
         let inherited = envx::get("ANTHROPIC_BASE_URL").filter(|u| !u.is_empty());
-        let proxy = match start_proxy(ProxyOptions { upstream_url: inherited.clone(), ..Default::default() }).await {
+        let options = ProxyOptions { upstream_url: inherited.clone(), discover: true, ..Default::default() };
+        let proxy = match start_proxy(options).await {
             Ok(p) => p,
             // A malformed ANTHROPIC_BASE_URL: say so and stop before Claude Code starts.
             Err(e) if e.kind() == std::io::ErrorKind::InvalidInput => {

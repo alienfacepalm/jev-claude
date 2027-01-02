@@ -488,6 +488,9 @@ pub struct ProxyOptions {
     pub route: Option<RouteFn>,
     /// Where to write the calibration file; None for the status directory's.
     pub calibration_file: Option<PathBuf>,
+    /// Whether the proxy also asks the upstream for the model list itself (SPEC 7.2). The launcher
+    /// turns it on.
+    pub discover: bool,
 }
 
 #[derive(Debug, Default)]
@@ -547,7 +550,16 @@ struct Ctx {
     /// Taken for the whole of a `/v1/models` answer, so concurrent answers update the catalog and
     /// write the calibration file and catalog cache one after another, never interleaved.
     catalog_writes: tokio::sync::Mutex<()>,
+    /// Whether the proxy asks for the model list itself.
+    discover: bool,
+    /// When (ms since the epoch) the proxy next asks for the model list.
+    next_discovery: AtomicU64,
 }
+
+/// How long the proxy's own model list stays fresh, and how soon a failed request is retried.
+const DISCOVERY_EVERY_MS: u64 = 6 * 60 * 60 * 1000;
+const DISCOVERY_RETRY_MS: u64 = 5 * 60 * 1000;
+const DISCOVERY_TIMEOUT: Duration = Duration::from_secs(20);
 
 /// The fields of a catalog entry that the catalog cache keeps (SPEC 8.3): those `claudeModels`
 /// reads.
@@ -642,6 +654,8 @@ pub async fn start_proxy(opts: ProxyOptions) -> std::io::Result<ProxyHandle> {
         catalog_cache,
         shared: Mutex::new(Shared { seed, ..Shared::default() }),
         catalog_writes: tokio::sync::Mutex::new(()),
+        discover: opts.discover,
+        next_discovery: AtomicU64::new(0),
     });
     if is_real {
         prewarm();
@@ -780,6 +794,7 @@ async fn handle(req: Request<Incoming>, ctx: Arc<Ctx>) -> Result<Response<ProxyB
     // Processing runs to completion even if the client leaves meanwhile (SPEC 7.2); only
     // the upstream request is skipped then, because this future is dropped with the connection.
     let out = if target.starts_with("/v1/messages") {
+        maybe_discover(&ctx, &parts.headers);
         let ctx2 = ctx.clone();
         let raw2 = raw.clone();
         match tokio::spawn(async move { process(&ctx2, &raw2).await }).await {
@@ -1069,7 +1084,7 @@ async fn forward(ctx: &Ctx, parts: &hyper::http::request::Parts, target: &str, o
                 return Response::builder().status(status).body(ProxyBody::Stream(body)).unwrap();
             }
         };
-        read_catalog(ctx, &data).await;
+        read_catalog(ctx, &data, false).await;
         let mut res = Response::builder().status(status);
         for (name, values) in node_headers(&up_parts.headers) {
             if name.as_str() == "content-length" {
@@ -1125,9 +1140,67 @@ async fn forward(ctx: &Ctx, parts: &hyper::http::request::Parts, target: &str, o
     res.body(ProxyBody::Stream(body)).unwrap()
 }
 
+/// Starts a request for the account's model list when one is due (SPEC 7.2). Claude Code asks for
+/// it only when signed in with an API key or a token of its own, not with a Claude subscription,
+/// so the proxy asks too, with the sign-in headers of a message request. Nothing waits for it: the
+/// turn that starts it routes with what the catalog already holds.
+fn maybe_discover(ctx: &Arc<Ctx>, headers: &HeaderMap) {
+    if !ctx.discover || !(headers.contains_key("authorization") || headers.contains_key("x-api-key")) {
+        return;
+    }
+    let now = now_ms() as u64;
+    let due = ctx.next_discovery.load(Ordering::Relaxed);
+    let claimed = now >= due
+        && ctx
+            .next_discovery
+            .compare_exchange(due, now + DISCOVERY_EVERY_MS, Ordering::Relaxed, Ordering::Relaxed)
+            .is_ok();
+    if !claimed {
+        return;
+    }
+    let (ctx, headers) = (ctx.clone(), node_headers(headers));
+    tokio::spawn(async move {
+        let asked = tokio::time::timeout(DISCOVERY_TIMEOUT, discover(&ctx, headers)).await;
+        if let Err(e) = asked.unwrap_or_else(|_| Err("timed out".into())) {
+            debug(|| format!("could not ask for the model list: {e}"));
+            ctx.next_discovery.store(now + DISCOVERY_RETRY_MS, Ordering::Relaxed);
+        }
+    });
+}
+
+async fn discover(ctx: &Ctx, headers: Vec<(HeaderName, Vec<HeaderValue>)>) -> Result<(), String> {
+    let url = Url::parse(&ctx.upstream)?;
+    let base = url.pathname.strip_suffix('/').unwrap_or(&url.pathname);
+    let mut builder = Request::builder().method("GET").uri(format!("{base}/v1/models?limit=1000"));
+    for (name, values) in headers {
+        let n = name.as_str();
+        // The body's headers describe the message request, and the reply must be readable.
+        if n == "host" || HOP_BY_HOP.contains(&n) || n.starts_with("content-") || n == "accept-encoding" {
+            continue;
+        }
+        for v in values {
+            builder = builder.header(name.clone(), v);
+        }
+    }
+    let request = builder.header("host", url.host()).body(ReqBody::new(Bytes::new())).map_err(|e| e.to_string())?;
+    let mut send = connect(&url).await.map_err(|e| e.to_string())?;
+    send.ready().await.map_err(|e| e.to_string())?;
+    let response = send.send_request(request).await.map_err(|e| e.to_string())?;
+    let status = response.status();
+    if !status.is_success() {
+        return Err(format!("the upstream answered {}", status.as_u16()));
+    }
+    let data = collect(response.into_body()).await.map_err(|e| e.to_string())?;
+    read_catalog(ctx, &data, true).await;
+    Ok(())
+}
+
 /// `/v1/models`: fills the catalog and writes the calibration file and the catalog cache (7.2 step
 /// 5).
-async fn read_catalog(ctx: &Ctx, data: &[u8]) {
+///
+/// With `whole`, the answer is the proxy's own request for the whole list: when it holds a Claude
+/// model and no further page, it replaces the catalog, so a retired model is no longer offered.
+async fn read_catalog(ctx: &Ctx, data: &[u8], whole: bool) {
     /// `newer` and `models` for the calibration file, and the entries to cache, if any.
     type Read = (Vec<JsStr>, Vec<JsStr>, Option<Vec<Value>>);
     let _writes = ctx.catalog_writes.lock().await;
@@ -1138,8 +1211,15 @@ async fn read_catalog(ctx: &Ctx, data: &[u8]) {
         }
         let entries = iterate(parsed.get("data")).map_err(|_| "data is not iterable".to_string())?;
         let mut held = false;
+        let entries: Vec<Value> = entries.into_iter().collect();
+        let replace = whole
+            && !parsed.get("has_more").truthy()
+            && entries.iter().any(|m| m.get("id").as_str().is_some_and(|id| tier_of_str(id.as_bytes()).is_some()));
         let catalog = {
             let mut shared = ctx.shared.lock().unwrap();
+            if replace {
+                shared.catalog.clear();
+            }
             for model in entries {
                 let id = model.get("id");
                 if let Some(id) = id.as_str().filter(|id| tier_of_str(id.as_bytes()).is_some()) {

@@ -10,7 +10,8 @@ use jev_claude_core::http::bytes_compat::Bytes;
 use jev_claude_core::jsjson::Value;
 use jev_claude_core::timefmt::parse_iso;
 use jev_claude_core::update::{
-    check_install, latest_release, launch_check, read_state, release_state, version_of_tag, write_state,
+    check_install, latest_release, launch_check, read_state, release_state, status_segment, update_notice,
+    version_of_tag, wants_check, write_state,
 };
 use std::path::{Path, PathBuf};
 use std::process::Output;
@@ -216,4 +217,192 @@ async fn an_installer_that_cannot_be_downloaded_is_a_failure() {
         .await
         .unwrap();
     assert_eq!(out.status.code(), Some(1), "{}", said(&out));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn installer_settings_in_the_settings_file_reach_the_installer() {
+    let script = if cfg!(windows) {
+        "Write-Host \"ver=[$env:JEV_VERSION] rel=[$env:JEV_RELEASE_URL] key=[$env:JEV_API_KEY]\""
+    } else {
+        "echo \"ver=[$JEV_VERSION] rel=[$JEV_RELEASE_URL] key=[$JEV_API_KEY]\""
+    };
+    let (url, _) = releases("v9.9.9", script).await;
+    let dir = temp_dir("jev-upgrade-settings-");
+    let root = install(&dir, "1.0.0");
+    let file = if cfg!(windows) { "install.ps1" } else { "install.sh" };
+    std::fs::write(
+        dir.join(".jev-claude.env"),
+        format!("JEV_VERSION=v0.11.0\nJEV_RELEASE_URL={url}/releases\nJEV_API_KEY=secret\n"),
+    )
+    .unwrap();
+    let mut command = tokio::process::Command::new(root.join("bin").join(program("jev-claude")));
+    command.arg("--update").current_dir(&*dir).env("HOME", &*dir).env("USERPROFILE", &*dir);
+    for key in ["JEV_VERSION", "JEV_RELEASE_URL", "JEV_API_KEY", "JEV_ROOT"] {
+        command.env_remove(key);
+    }
+    // The stand-in installer, never the real one: this name is read from the real environment only.
+    command.env("JEV_INSTALLER_URL", format!("{url}/{file}"));
+    let out = command.output().await.unwrap();
+    assert!(out.status.success(), "{}", said(&out));
+    assert!(said(&out).contains(&format!("ver=[v0.11.0] rel=[{url}/releases] key=[]")), "{}", said(&out));
+}
+
+#[test]
+fn only_a_folder_an_update_left_is_removed() {
+    let dir = temp_dir("jev-upgrade-leftovers-");
+    let root = install(&dir, "1.0.0");
+    let beside = |name: &str, files: &[&str]| {
+        let folder = dir.join(format!("jev-claude-rust.{name}"));
+        std::fs::create_dir(&folder).unwrap();
+        for file in files {
+            std::fs::write(folder.join(file), "x").unwrap();
+        }
+        folder
+    };
+    let ours = beside("running.41", &["jev-claude.exe"]);
+    let theirs = beside("running.2024", &["notes.txt"]);
+    let mixed = beside("running.2025", &["jev-claude.exe", "notes.txt"]);
+    let named = beside("running.old", &["jev-claude.exe"]);
+    jev_claude_core::upgrade::remove_leftovers(&root);
+    assert_eq!(ours.exists(), !cfg!(windows), "only Windows leaves these folders");
+    assert!(theirs.join("notes.txt").is_file());
+    assert!(mixed.join("notes.txt").is_file() && mixed.join("jev-claude.exe").is_file());
+    assert!(named.join("jev-claude.exe").is_file());
+}
+
+fn git(cwd: &Path, args: &[&str]) {
+    let out = std::process::Command::new("git")
+        .args(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+        .args(["-c", "core.autocrlf=false"])
+        .args(args)
+        .current_dir(cwd)
+        .output()
+        .unwrap();
+    assert!(out.status.success(), "git {args:?}: {}", String::from_utf8_lossy(&out.stderr));
+}
+
+/// A clone whose programs are a tiny crate, so that `--update` really builds.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_clone_whose_build_failed_is_not_up_to_date() {
+    let dir = temp_dir("jev-upgrade-clone-");
+    let (upstream, clone) = (dir.join("upstream"), dir.join("clone"));
+    let skill = upstream.join(".claude").join("skills").join("jev-calibrate");
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::create_dir_all(upstream.join("rust").join("src")).unwrap();
+    let write = |name: &str, text: &str| std::fs::write(upstream.join(name), text).unwrap();
+    let main = "rust/src/main.rs";
+    write(".claude/skills/jev-calibrate/SKILL.md", "skill");
+    write(".gitignore", "target/\n");
+    write("package.json", r#"{"name":"jev-claude","version":"1.0.0"}"#);
+    write(
+        "rust/Cargo.toml",
+        "[package]\nname = \"jev-claude\"\nversion = \"0.0.0\"\nedition = \"2021\"\n[workspace]\n",
+    );
+    write("rust/Cargo.lock", "version = 3\n\n[[package]]\nname = \"jev-claude\"\nversion = \"0.0.0\"\n");
+    write(main, "fn main() {}\n");
+    git(&upstream, &["init", "-q", "-b", "master"]);
+    let commit = |message: &str| {
+        git(&upstream, &["add", "."]);
+        git(&upstream, &["commit", "-q", "-m", message]);
+    };
+    commit("first");
+    git(&dir, &["clone", "-q", &upstream.to_string_lossy(), &clone.to_string_lossy()]);
+
+    let built = clone.join("rust").join("target").join("release").join(program("jev-claude"));
+    std::fs::create_dir_all(built.parent().unwrap()).unwrap();
+    std::fs::copy(env!("CARGO_BIN_EXE_jev-claude"), &built).unwrap();
+    let update = || {
+        let mut command = tokio::process::Command::new(&built);
+        command.arg("--update").current_dir(&*dir).env("HOME", &*dir).env("USERPROFILE", &*dir);
+        for key in ["JEV_ROOT", "CARGO_TARGET_DIR", "CARGO_BUILD_TARGET"] {
+            command.env_remove(key);
+        }
+        command.output()
+    };
+
+    write("package.json", r#"{"name":"jev-claude","version":"2.0.0"}"#);
+    write(main, "compile_error!(\"broken\");\n");
+    commit("broken");
+    for attempt in ["the update", "the same again, with nothing to fetch"] {
+        let out = update().await.unwrap();
+        assert_eq!(out.status.code(), Some(1), "{attempt}: {}", said(&out));
+        assert!(said(&out).contains("building the update exited with 101"), "{attempt}: {}", said(&out));
+    }
+
+    write(main, "fn main() { println!(\"rebuilt\"); }\n");
+    commit("fixed");
+    let out = update().await.unwrap();
+    assert!(out.status.success(), "{}", said(&out));
+    let out = tokio::process::Command::new(&built).output().await.unwrap();
+    assert!(said(&out).contains("rebuilt"), "the program was replaced: {}", said(&out));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_installer_that_changes_nothing_is_not_an_update() {
+    let (url, _) = releases("v9.9.9", "# a script cut short: only its comments arrived").await;
+    let dir = temp_dir("jev-upgrade-nothing-");
+    let root = install(&dir, "1.0.0");
+    let out = run(&root, "jev-claude", &["--update"], &url, &dir).await;
+    assert_eq!(out.status.code(), Some(1), "{}", said(&out));
+    assert!(said(&out).contains("still 1.0.0"), "{}", said(&out));
+}
+
+#[tokio::test]
+async fn a_renamed_repository_still_announces_releases() {
+    let (url, _) = serve(Arc::new(|seen: &Seen| {
+        let to = match seen.url.as_str() {
+            "/old/latest" => format!("http://{}/new/latest", seen.header("host").unwrap()),
+            "/new/latest" => "https://example.invalid/new/tag/v3.0.0".to_string(),
+            _ => return reply(404, vec![], ""),
+        };
+        reply(301, vec![("location".into(), to)], "")
+    }))
+    .await;
+    assert_eq!(latest_release(&format!("{url}/old")).await.as_deref(), Some("3.0.0"));
+}
+
+#[test]
+fn only_a_plain_version_reaches_the_terminal() {
+    let hostile = s("99.0.0\u{1b}[2J");
+    let mut state = jev_claude_core::jsjson::Object::new();
+    state.insert("available", Value::Bool(true));
+    state.insert("latest", hostile);
+    assert_eq!(update_notice(Some(&Value::Object(state)), Some("1.0.0")), None);
+}
+
+#[test]
+fn a_finding_belongs_to_the_install_it_was_made_for() {
+    let dir = temp_dir("jev-upgrade-shared-");
+    let root = install(&dir, "1.0.0");
+    let file = dir.join("update.json");
+    let now = parse_iso(NOW).unwrap();
+    write_state(
+        &json(&format!(r#"{{"checkedAt":"{NOW}","available":true,"latest":"1.1.0","root":"elsewhere"}}"#)),
+        &file,
+    );
+    assert_eq!(launch_check(&root, &file, now), (None, true), "another install's check says nothing here");
+    assert_eq!(status_segment(&root, &file), None);
+    write_state(&json(&format!(r#"{{"checkedAt":"{NOW}","available":true,"latest":"1.1.0"}}"#)), &file);
+    assert_eq!(status_segment(&root, &file).as_deref(), Some("update 1.1.0: jev-claude --update"));
+}
+
+#[test]
+fn an_oversized_or_unwritable_state_starts_nothing_twice() {
+    let dir = temp_dir("jev-upgrade-state-");
+    let root = install(&dir, "1.0.0");
+    let file = dir.join("update.json");
+    std::fs::write(&file, "[".repeat(6000)).unwrap();
+    assert_eq!(read_state(&file), None);
+    let blocked = dir.join("blocked");
+    std::fs::create_dir(&blocked).unwrap();
+    assert_eq!(launch_check(&root, &blocked, parse_iso(NOW).unwrap()), (None, false), "no stamp, no check");
+}
+
+#[test]
+fn only_a_persons_session_in_a_terminal_looks_for_releases() {
+    assert!(wants_check(true, false, false, false));
+    assert!(!wants_check(false, false, false, false), "piped");
+    assert!(!wants_check(true, true, false, false), "a subcommand");
+    assert!(!wants_check(true, false, true, false), "an editor's process wrapper");
+    assert!(!wants_check(true, false, false, true), "turned off");
 }

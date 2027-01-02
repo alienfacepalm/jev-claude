@@ -45,7 +45,8 @@ On every interactive start (stdin and stdout are terminals, `JEV_NO_UPDATE_CHECK
 `jev-claude`:
 
 1. reads `~/.jev-claude/update.json` and, if the last check found a newer version than the one
-   installed, prints ``[jev] Update available: X -> Y. Run `jev-claude --update`.``;
+   installed, prints ``[jev] Update available: X -> Y. Run `jev-claude --update`.``, and prints
+   it again after Claude Code exits, whose full-screen view hides the first one;
 2. if the last check is older than 6 hours (or missing), stamps the file and starts
    `jev-update-check` detached, which does the actual look and rewrites the file.
 
@@ -53,13 +54,18 @@ Subcommands such as `jev-claude mcp list`, editor process-wrapper launches and p
 neither. Nothing waits on the network, so a slow or absent connection costs the launch nothing.
 The notice shown is the result of the previous check, so a release shows up one launch after the
 check that finds it. A failed check keeps the last finding and is retried at the same 6-hour
-interval.
+interval. While a session runs, the status line ends its first line with
+`update <version>: jev-claude --update`.
+
+The check runs from your home folder, ends itself after 60 seconds at most, and nothing it runs may
+ask for a sign-in. Every install of yours shares the one state file, which names the install it is
+about, so a clone's finding is not shown to a release install.
 
 The look depends on how jev-claude is installed:
 
 - **A release install** asks for `<releases>/latest`, which redirects to the latest release's tag,
-  and compares that version with the installed `package.json`. One `HEAD` request, with no key and
-  nothing about you in it. `JEV_RELEASE_URL` points it at a mirror, as for the installers; a
+  and compares that version with the installed `package.json`. A `HEAD` request (and up to three
+  redirects, as after a repository rename), with no key and nothing about you in it. `JEV_RELEASE_URL` points it at a mirror, as for the installers; a
   mirror that does not redirect (a `file://` folder) is not checked. An HTTP proxy
   (`HTTPS_PROXY`) is not used: behind one the check finds nothing.
 - **A git clone** runs `git fetch origin <branch>` (with `GIT_TERMINAL_PROMPT=0`, so a remote that
@@ -75,17 +81,21 @@ afterwards, 1 otherwise. The new version is used from the next start.
   downloads this platform's installer script from the `master` branch (the line in the
   [README](../README.md#install)) and runs it with `JEV_INSTALL_DIR` set to this install. If the
   latest release cannot be read, or `JEV_VERSION` names a release, it runs the installer without
-  comparing. The installer asks its usual questions and checks the download's SHA-256.
+  comparing. Installer settings in `~/.jev-claude.env`, such as `JEV_VERSION` and `JEV_RELEASE_URL`,
+  apply as they do from the shell. The installer asks its usual questions and checks the download's
+  SHA-256. It is told it is updating (`JEV_UPDATE=1`), so it leaves your PATH and shell profile as
+  they are. If it finishes and the install is still older than the release, that is a failure.
 - **Windows:** a running program cannot be deleted, so `--update` first moves its own file to
   `<install>.running.<pid>` beside the install and leaves a copy in its place. The next
   interactive start removes that folder. Other `jev-claude` sessions still running can keep the
-  installer from removing the old install; close them first.
+  installer from removing the old install, which is then left as `<install>.old.<number>` for you
+  to delete; close them first.
 - **A Windows MSI install** is not changed: `--update` prints the address of the newer MSI.
-- **A git clone:** it fetches, fast-forwards with `git merge --ff-only`, and when the
-  fast-forward changed anything under `rust/` (SPEC.md 14, `needsInstall`) runs
-  `cargo build --release --locked` there. A build that exits non-zero is reported as
-  `building the update exited with N`. Copies made with `cargo install` are not refreshed: run it
-  again.
+- **A git clone:** it fetches, fast-forwards with `git merge --ff-only`, and runs
+  `cargo build --release --locked` in `rust/`, which does nothing when the programs are current. It
+  builds even when there was nothing to fetch, so running it again after a failed build tries the
+  build again. A build that exits non-zero is reported as `building the update exited with N`.
+  Copies made with `cargo install` are not refreshed: run it again.
 
 ## When nothing is changed
 
@@ -104,7 +114,7 @@ The check never discards anything: it only fetches, and applying only fast-forwa
 | | |
 | --- | --- |
 | `JEV_NO_UPDATE_CHECK=1` | Turns off the notice and the background check. Shell or `~/.jev-claude.env` only. |
-| `~/.jev-claude/update.json` | `{ checkedAt, available, latest, remote }` from the last check, written by `jev-update-check`. Safe to delete. |
+| `~/.jev-claude/update.json` | `{ checkedAt, available, latest, root }` (and `remote`, for a clone) from the last check, written by `jev-update-check`. Safe to delete. |
 
 There is no automatic update. Applying code that was just fetched, on every launch, would
 give anyone with push access to the repository code execution on every user's machine without a

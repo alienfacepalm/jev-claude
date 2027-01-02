@@ -1364,9 +1364,14 @@ install_programs() {
   # reported with the manual fix, and the install carries on to the settings file.
   say ""
   say "Step 5 of 6: putting jev-claude on your PATH"
+  # `jev-claude --update` (JEV_UPDATE=1) leaves PATH and profiles as they are, and refreshes links only
+  # where this install already has them.
   PATH_DIR="$DIR/bin"
   if [ "$OS" != windows ]; then
     PATH_DIR="$(absolute_path "${JEV_BIN_DIR:-$HOME/.local/bin}")"
+    if flag_on "${JEV_UPDATE:-}" && [ "$(readlink "$PATH_DIR/jev-claude" 2>/dev/null || true)" != "$DIR/bin/jev-claude" ]; then
+      PATH_DIR="$DIR/bin"
+    fi
     if [ "$PATH_DIR" != "$DIR/bin" ]; then
       mkdir -p "$PATH_DIR" 2>/dev/null || link_failed=1
       if [ "$link_failed" = 0 ]; then
@@ -1405,6 +1410,8 @@ install_programs() {
       export PATH="$PATH_DIR:$PATH"
       if [ "$OS" = windows ]; then
         :   # the Windows user PATH, below, is what every shell starts from
+      elif flag_on "${JEV_UPDATE:-}"; then
+        :
       elif flag_on "${JEV_NO_MODIFY_PATH:-}"; then
         say "        JEV_NO_MODIFY_PATH=1, so your shell profile is untouched. Add this line to it:"
         say "          export PATH=\"$PATH_DIR:\$PATH\""
@@ -1414,7 +1421,7 @@ install_programs() {
       ;;
   esac
   # Windows: the user PATH in the registry, which PowerShell, cmd and a new Git Bash window all start from.
-  if [ "$OS" = windows ]; then add_path_to_windows; fi
+  if [ "$OS" = windows ] && ! flag_on "${JEV_UPDATE:-}"; then add_path_to_windows; fi
   # Other jev-claude programs this shell could find before the install: which one runs depends on the order.
   while IFS= read -r entry; do
     [ -n "$entry" ] || continue

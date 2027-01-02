@@ -237,8 +237,8 @@ For people who want a standard Windows setup wizard, each release also has
   README's [Removing](../README.md#removing) stay.
 - **Do not mix the two.** An install by `install.ps1` lives in `~\jev-claude-rust`, an MSI install in
   `%LocalAppData%\Programs\jev-claude`, and each puts its own `bin` on PATH. Having both means two
-  copies, and whichever PATH entry comes first runs. `install.ps1` does not update an MSI install and
-  `jev-update-check` does not look at either. Pick one and remove the other.
+  copies, and whichever PATH entry comes first runs. `install.ps1` does not update an MSI install, and
+  `jev-claude --update` in an MSI install only names the newer MSI. Pick one and remove the other.
 
 CI builds it with WiX (`installer/windows/jev-claude.wxs`, `.github/scripts/build-msi.ps1`) from the
 archive it has just checked, then installs it on a Windows runner, runs a program, installs it again,

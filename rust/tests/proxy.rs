@@ -183,6 +183,7 @@ async fn a_claude_api_key_reaches_anthropic_untouched() {
         upstream_url: Some(url),
         route: Some(answer("claude-sonnet-5-5", 0.9)),
         calibration_file: Some(calibration.clone()),
+        ..Default::default()
     })
     .await
     .unwrap();
@@ -237,6 +238,7 @@ async fn sends_exact_account_models_to_jev_and_routes_the_chosen_version() {
         upstream_url: Some(url),
         route: Some(route),
         calibration_file: Some(calibration.clone()),
+        ..Default::default()
     })
     .await
     .unwrap();

@@ -16,6 +16,13 @@ Releases up to 0.13.0 are listed only on the
   turns it off.
 - **`jev-claude --update`.** Runs the release installer over the current install, or fast-forwards
   and builds a git clone. A Windows MSI install is pointed at the newer MSI instead.
+- From 0.15.1 or earlier, run the install line once; `--update` works from then on.
+
+### Fixed
+
+- **New models are now picked up on a Claude subscription.** The account's model list was only read
+  when Claude Code asked for it, which it does with an API key and not with a subscription, so
+  subscribers stayed on the versions built into the release. The proxy now asks for the list itself.
 
 ### Changed
 

@@ -775,7 +775,10 @@
     Say 'Step 5 of 6: putting jev-claude on your PATH'
     $addClaudeFolder = Test-ClaudeFolderMissing $claudePath
     $pathChanged = $false
-    if (Test-FlagOn $env:JEV_NO_MODIFY_PATH) {
+    if (Test-FlagOn $env:JEV_UPDATE) {
+      # `jev-claude --update`: the install is already reachable the way its owner set it up.
+      Say '        updating in place: your PATH is left as it is'
+    } elseif (Test-FlagOn $env:JEV_NO_MODIFY_PATH) {
       Say '        JEV_NO_MODIFY_PATH=1, so your Windows user PATH is untouched. Add this folder to it:'
       Say "          $binDir"
       if ($addClaudeFolder) {
