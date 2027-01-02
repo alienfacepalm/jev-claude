@@ -7,7 +7,9 @@ use jev_router::firstrun::{
     Answer, FIRST_RUN_FILE, ask_yes_no, mark_offered, shadows_skill, should_offer, was_offered,
 };
 use jev_router::jsjson::{self, Object, Value};
-use jev_router::launch::{command_for, is_claude_subcommand, launch_spec, resolve_command};
+use jev_router::launch::{
+    command_for, is_claude_subcommand, is_stream_session, launch_spec, resolve_command, wrapped_claude,
+};
 use jev_router::log::LOG_FILE;
 use jev_router::osdirs::home_dir;
 use jev_router::proxy::{ProxyHandle, ProxyOptions, start_proxy};
@@ -153,6 +155,83 @@ fn forward_signal(pid: u32, signal: i32) {
     let _ = unsafe { kill(pid, signal) };
 }
 
+/// Ends Claude Code with this process on Windows (SPEC 10). An editor extension stops its process
+/// wrapper with `TerminateProcess`, which skips every cleanup here; without this, the extension's
+/// Claude Code would keep running. Claude Code goes into a job that is killed when its last handle,
+/// held only by this process, closes. `SILENT_BREAKAWAY_OK` keeps the programs Claude Code itself
+/// starts out of the job, so they outlive it exactly as they would without `jev-claude`. Best
+/// effort: a failure leaves the child as before.
+#[cfg(windows)]
+#[allow(non_snake_case, non_camel_case_types, unsafe_code)] // Win32 FFI, as osdirs declares it.
+fn end_child_with_this_process(child: &tokio::process::Child) {
+    use std::ffi::c_void;
+    #[repr(C)]
+    struct JOBOBJECT_BASIC_LIMIT_INFORMATION {
+        PerProcessUserTimeLimit: i64,
+        PerJobUserTimeLimit: i64,
+        LimitFlags: u32,
+        MinimumWorkingSetSize: usize,
+        MaximumWorkingSetSize: usize,
+        ActiveProcessLimit: u32,
+        Affinity: usize,
+        PriorityClass: u32,
+        SchedulingClass: u32,
+    }
+    #[repr(C)]
+    struct JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+        BasicLimitInformation: JOBOBJECT_BASIC_LIMIT_INFORMATION,
+        IoInfo: [u64; 6],
+        ProcessMemoryLimit: usize,
+        JobMemoryLimit: usize,
+        PeakProcessMemoryUsed: usize,
+        PeakJobMemoryUsed: usize,
+    }
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn CreateJobObjectW(attributes: *const c_void, name: *const u16) -> *mut c_void;
+        fn SetInformationJobObject(job: *mut c_void, class: i32, info: *const c_void, len: u32) -> i32;
+        fn AssignProcessToJobObject(job: *mut c_void, process: *mut c_void) -> i32;
+        fn CloseHandle(handle: *mut c_void) -> i32;
+    }
+    const JOB_OBJECT_EXTENDED_LIMIT_INFORMATION: i32 = 9;
+    const JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK: u32 = 0x1000;
+    const JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE: u32 = 0x2000;
+    let Some(process) = child.raw_handle() else { return };
+    let info = JOBOBJECT_EXTENDED_LIMIT_INFORMATION {
+        BasicLimitInformation: JOBOBJECT_BASIC_LIMIT_INFORMATION {
+            PerProcessUserTimeLimit: 0,
+            PerJobUserTimeLimit: 0,
+            LimitFlags: JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_SILENT_BREAKAWAY_OK,
+            MinimumWorkingSetSize: 0,
+            MaximumWorkingSetSize: 0,
+            ActiveProcessLimit: 0,
+            Affinity: 0,
+            PriorityClass: 0,
+            SchedulingClass: 0,
+        },
+        IoInfo: [0; 6],
+        ProcessMemoryLimit: 0,
+        JobMemoryLimit: 0,
+        PeakProcessMemoryUsed: 0,
+        PeakJobMemoryUsed: 0,
+    };
+    let Ok(len) = u32::try_from(std::mem::size_of_val(&info)) else { return };
+    // SAFETY: plain Win32 calls on a job handle created here and the live child's process handle,
+    // with a pointer to a fully initialised `repr(C)` struct of the length passed. The job handle
+    // is deliberately left open: it closes when this process ends, however it ends, and that is
+    // what kills the job.
+    unsafe {
+        let job = CreateJobObjectW(std::ptr::null(), std::ptr::null());
+        if job.is_null() {
+            return;
+        }
+        let set = SetInformationJobObject(job, JOB_OBJECT_EXTENDED_LIMIT_INFORMATION, (&raw const info).cast(), len);
+        if set == 0 || AssignProcessToJobObject(job, process) == 0 {
+            CloseHandle(job);
+        }
+    }
+}
+
 fn exit_code(status: ExitStatus) -> i32 {
     #[cfg(unix)]
     {
@@ -170,20 +249,29 @@ async fn main() {
     let saved_model_before = read_saved_model(&USER_SETTINGS, &saved_model_memo());
     load_process_env();
 
-    let cli: Vec<String> = std::env::args().skip(1).collect();
+    let mut cli: Vec<String> = std::env::args().skip(1).collect();
+    // Started as an editor extension's process wrapper (SPEC 10.4, experimental): the first
+    // argument is the extension's own Claude Code, which runs in place of the one on PATH and is
+    // not passed on to it.
+    let wrapped = wrapped_claude(&cli);
+    let as_wrapper = wrapped.is_some();
+    if as_wrapper {
+        cli.remove(0);
+    }
     let mut args = cli.clone();
     let root = jev_router::repo::root();
     // `jev-claude mcp list` and the like manage Claude Code, they do not start a session: they
     // get none of what a session gets (`--add-dir`, which they reject, the proxy, the status
-    // line) and run on `childEnv()` alone (SPEC 10.3).
-    let passthrough = is_claude_subcommand(&cli);
+    // line) and run on `childEnv()` alone (SPEC 10.3). As a process wrapper, only the extension's
+    // chat sessions are routed; its helper commands run untouched (SPEC 10.4).
+    let passthrough = is_claude_subcommand(&cli) || (as_wrapper && !is_stream_session(&cli));
     if let (Some(root), false) = (root, passthrough) {
         args.push("--add-dir".into());
         args.push(root.to_string_lossy().into_owned());
     }
     let mut extra_env: Vec<(String, String)> = envx::overlay();
 
-    let Some(claude) = resolve_command("claude", None, None, cfg!(windows)) else {
+    let Some(claude) = wrapped.or_else(|| resolve_command("claude", None, None, cfg!(windows))) else {
         eprint(
             "[jev] Claude Code is not installed, or `claude` is not on your PATH.\n\
              [jev] jev-claude runs the real Claude Code CLI; install it first:\n\
@@ -258,7 +346,11 @@ async fn main() {
             c.proxy = Some(proxy);
             c.saved_model = Some(saved_model_before);
         }
-        args.extend(status_line_args());
+        // An extension shows no status line, and may pass a `--settings` of its own, which a
+        // later one would replace (SPEC 10.4).
+        if !as_wrapper {
+            args.extend(status_line_args());
+        }
         if envx::truthy("JEV_DEBUG") && std::io::stdout().is_terminal() {
             eprint(&format!("[jev] routing decisions -> {}\n", LOG_FILE.to_string_lossy()));
         }
@@ -282,6 +374,8 @@ async fn main() {
             exit_with(&cleanup, 1);
         }
     };
+    #[cfg(windows)]
+    end_child_with_this_process(&child);
 
     tokio::select! {
         status = child.wait() => {
