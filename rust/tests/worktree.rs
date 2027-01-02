@@ -7,9 +7,9 @@
 mod common;
 
 use common::*;
-use jev_router::jsjson::Value;
-use jev_router::jsstr::JsStr;
-use jev_router::worktree::{Location, git_branch, location_info};
+use jev_claude_core::jsjson::Value;
+use jev_claude_core::jsstr::JsStr;
+use jev_claude_core::worktree::{Location, git_branch, location_info};
 use std::cell::RefCell;
 use std::process::Command;
 

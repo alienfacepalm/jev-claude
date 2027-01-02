@@ -2,7 +2,7 @@
 use std::io::Write;
 
 fn main() {
-    jev_router::init();
-    let legend = jev_router::legend::format_legend(&jev_router::icons::icons());
+    jev_claude_core::init();
+    let legend = jev_claude_core::legend::format_legend(&jev_claude_core::icons::icons());
     let _ = std::io::stdout().write_all(format!("Status line key\n\n{legend}\n").as_bytes());
 }

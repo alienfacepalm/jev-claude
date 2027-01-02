@@ -39,7 +39,7 @@ It downloads the latest release, compares its SHA-256 with the release's `SHA256
 install folder, and prints `updated X -> Y` or `reinstalled version Y` (see
 [doc/RUST.md](RUST.md#install-a-release)). The earlier install is kept aside until the new one's
 `jev-check` has run, and put back if that fails. `JEV_VERSION=v0.11.0` installs a particular release
-instead. Your settings in `~/.jev-router.env` stay. `jev-update-check` has nothing to look at in
+instead. Your settings in `~/.jev-claude.env` stay. `jev-update-check` has nothing to look at in
 such an install (there is no git history) and reports no update.
 
 A build from source (a git clone you develop in) updates the way any clone does: `git pull
@@ -56,7 +56,7 @@ in the README for what to remove (with the commands for Bash, PowerShell and the
 On every interactive start (stdin and stdout are terminals, `JEV_NO_UPDATE_CHECK` unset),
 `jev-claude` will:
 
-1. read `~/.jev-router/update.json` and, if the last check found a newer version than the one
+1. read `~/.jev-claude/update.json` and, if the last check found a newer version than the one
    installed, print ``[jev] Update available: X -> Y. Run `jev-claude --update`.``;
 2. if the last check is older than 6 hours (or missing), stamp the file and start
    `jev-update-check` detached, which does the actual look and rewrites the file.
@@ -100,8 +100,8 @@ The check never discards anything: it only fetches, and applying only fast-forwa
 
 | | |
 | --- | --- |
-| `JEV_NO_UPDATE_CHECK=1` | Planned; read by nothing yet. Will turn off the notice and the background check. Shell or `~/.jev-router.env` only. |
-| `~/.jev-router/update.json` | `{ checkedAt, available, latest, remote }` from the last check, written by `jev-update-check`. Safe to delete. |
+| `JEV_NO_UPDATE_CHECK=1` | Planned; read by nothing yet. Will turn off the notice and the background check. Shell or `~/.jev-claude.env` only. |
+| `~/.jev-claude/update.json` | `{ checkedAt, available, latest, remote }` from the last check, written by `jev-update-check`. Safe to delete. |
 
 There will be no automatic update. Applying code that was just fetched, on every launch, would
 give anyone with push access to the repository code execution on every user's machine without a

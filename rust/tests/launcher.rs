@@ -10,8 +10,8 @@
 mod common;
 
 use common::*;
-use jev_router::jsjson::Value;
-use jev_router::launch::is_claude_subcommand;
+use jev_claude_core::jsjson::Value;
+use jev_claude_core::launch::is_claude_subcommand;
 use std::process::Command;
 
 fn strings(items: &[&str]) -> Vec<String> {
@@ -27,12 +27,12 @@ struct Seen {
 }
 
 fn text(value: &Value) -> Option<String> {
-    value.as_str().map(jev_router::jsstr::JsStr::to_string_lossy)
+    value.as_str().map(jev_claude_core::jsstr::JsStr::to_string_lossy)
 }
 
 fn parse(stdout: &[u8], stderr: &[u8]) -> Seen {
-    let seen =
-        jev_router::jsjson::parse_bytes(stdout).unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(stdout)));
+    let seen = jev_claude_core::jsjson::parse_bytes(stdout)
+        .unwrap_or_else(|e| panic!("{e}: {}", String::from_utf8_lossy(stdout)));
     let env = seen.get("env");
     Seen {
         args: seen.get("args").as_array().unwrap().iter().map(|a| text(a).unwrap()).collect(),
@@ -143,7 +143,7 @@ fn assert_session(seen: &Seen) {
     let url = seen.base_url.as_deref().expect("ANTHROPIC_BASE_URL");
     let port = url.strip_prefix("http://127.0.0.1:").unwrap_or_else(|| panic!("{url}"));
     assert!(!port.is_empty() && port.bytes().all(|b| b.is_ascii_digit()), "{url}");
-    assert_eq!(seen.model.as_deref(), Some("jev-router"));
+    assert_eq!(seen.model.as_deref(), Some("jev-claude"));
     assert_eq!(seen.key, None, "the key is the launcher's alone");
 }
 
@@ -212,7 +212,7 @@ fn a_native_claude_session_launch_needs_no_node() {
 #[cfg(windows)]
 #[test]
 fn a_native_claude_exe_is_found_through_pathext_and_run_directly() {
-    use jev_router::launch::{LaunchSpec, launch_spec};
+    use jev_claude_core::launch::{LaunchSpec, launch_spec};
     let base = temp_dir("jev-launcher-exe-");
     let (bin, later, home, cwd) = (base.join("bin"), base.join("later"), base.join("home"), base.join("cwd"));
     for dir in [&bin, &later, &home, &cwd] {
@@ -241,8 +241,8 @@ fn a_native_claude_exe_is_found_through_pathext_and_run_directly() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
-    assert!(stdout.contains("Jev Router setup check"), "the copied program ran: {stdout}");
-    assert!(stdout.contains("on - Jev Router picks a model"), "the child got the routing environment: {stdout}");
+    assert!(stdout.contains("jev-claude router setup check"), "the copied program ran: {stdout}");
+    assert!(stdout.contains("on - jev-claude router picks a model"), "the child got the routing environment: {stdout}");
     assert!(!stdout.contains("test-key"), "{stdout}");
     assert!(!stdout.contains("wrong claude"), "{stdout}");
 }
@@ -250,7 +250,7 @@ fn a_native_claude_exe_is_found_through_pathext_and_run_directly() {
 /// Only an absolute path to an existing file named claude or claude.exe is a wrapped Claude Code
 #[test]
 fn only_an_absolute_path_to_a_file_named_claude_is_a_wrapped_claude_code() {
-    use jev_router::launch::wrapped_claude;
+    use jev_claude_core::launch::wrapped_claude;
     fn arg(p: &std::path::Path) -> String {
         p.to_string_lossy().into_owned()
     }
@@ -300,7 +300,7 @@ fn only_an_absolute_path_to_a_file_named_claude_is_a_wrapped_claude_code() {
 /// Only an extension's stream-json launch is a session; its helper commands are not
 #[test]
 fn only_an_extensions_stream_json_launch_is_a_session() {
-    use jev_router::launch::is_stream_session;
+    use jev_claude_core::launch::is_stream_session;
     // How extension 2.1.340 starts a chat session, and its helper commands.
     let session = ["--output-format", "stream-json", "--verbose", "--input-format", "stream-json", "--add-dir=x"];
     assert!(is_stream_session(&strings(&session)));
@@ -354,8 +354,8 @@ fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
         .unwrap();
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(out.status.success(), "{stdout}\n{}", String::from_utf8_lossy(&out.stderr));
-    assert!(stdout.contains("Jev Router setup check"), "the given program ran: {stdout}");
-    assert!(stdout.contains("on - Jev Router picks a model"), "the child got the routing environment: {stdout}");
+    assert!(stdout.contains("jev-claude router setup check"), "the given program ran: {stdout}");
+    assert!(stdout.contains("on - jev-claude router picks a model"), "the child got the routing environment: {stdout}");
     assert!(!stdout.contains("wrong claude"), "{stdout}");
     assert!(!stdout.contains("test-key"), "{stdout}");
 }
@@ -413,7 +413,7 @@ fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
     );
     let url = seen.base_url.as_deref().expect("ANTHROPIC_BASE_URL");
     assert!(url.starts_with("http://127.0.0.1:"), "{url}");
-    assert_eq!(seen.model.as_deref(), Some("jev-router"));
+    assert_eq!(seen.model.as_deref(), Some("jev-claude"));
     assert_eq!(seen.key, None, "the key is the launcher's alone");
 }
 
@@ -522,7 +522,7 @@ fn the_settings_file_status_line_runs_through_cmd_and_git_bash() {
     let mut cmd = Command::new("cmd");
     std::os::windows::process::CommandExt::raw_arg(&mut cmd, format!("/d /s /c \"{command}\""));
     run_status_line(&base, cmd);
-    match jev_router::launch::resolve_command("bash", None, None, true) {
+    match jev_claude_core::launch::resolve_command("bash", None, None, true) {
         Some(bash) => {
             // The command line goes in a script file: Rust's argument quoting and the MSYS argument
             // parser disagree about a command that itself holds double quotes, and Claude Code's own
@@ -540,7 +540,7 @@ fn the_settings_file_status_line_runs_through_cmd_and_git_bash() {
 /// The statusLine command in the settings file the launcher wrote: a quoted path to the
 /// `jev-statusline` beside `jev-claude`.
 fn status_line_command(file: &std::path::Path) -> String {
-    let settings = jev_router::jsjson::parse_bytes(&std::fs::read(file).unwrap()).unwrap();
+    let settings = jev_claude_core::jsjson::parse_bytes(&std::fs::read(file).unwrap()).unwrap();
     let line = settings.get("statusLine");
     assert_eq!(text(line.get("type")).as_deref(), Some("command"));
     let command = text(line.get("command")).expect("a command");
@@ -583,7 +583,7 @@ fn jev_no_statusline_writes_no_settings() {
     let (seen, base) = launch_in(&[], Stand::Native, &[("JEV_NO_STATUSLINE", "1")]);
     assert!(!seen.args.iter().any(|a| a == "--settings"), "{:?}", seen.args);
     assert!(!base.join("status").join("settings.json").exists());
-    assert_eq!(seen.model.as_deref(), Some("jev-router"), "routing is still on");
+    assert_eq!(seen.model.as_deref(), Some("jev-claude"), "routing is still on");
 }
 
 /// A prompt that starts with a subcommand's name is still a session

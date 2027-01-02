@@ -8,9 +8,9 @@
 mod common;
 
 use common::*;
-use jev_router::jsjson::Value;
-use jev_router::status::{Agent, write_decision};
-use jev_router::timefmt::now_ms;
+use jev_claude_core::jsjson::Value;
+use jev_claude_core::status::{Agent, write_decision};
+use jev_claude_core::timefmt::now_ms;
 use regex::Regex;
 use std::io::Write;
 use std::process::{Command, Stdio};
@@ -19,7 +19,7 @@ fn main_agent() -> Agent {
     Agent { key: "main".into(), label: "main".into(), main: true }
 }
 
-fn decision(text: &str) -> jev_router::jsjson::Object {
+fn decision(text: &str) -> jev_claude_core::jsjson::Object {
     let mut d = obj(&json(text));
     d.insert("at", Value::Number(now_ms()));
     d
@@ -47,7 +47,7 @@ fn render(session: &str, workspace: &str, extra: &str, icons: &str) -> String {
         .stderr(Stdio::piped())
         .spawn()
         .unwrap();
-    child.stdin.take().unwrap().write_all(&jev_router::jsjson::to_bytes(&input)).unwrap();
+    child.stdin.take().unwrap().write_all(&jev_claude_core::jsjson::to_bytes(&input)).unwrap();
     let out = child.wait_with_output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let text = String::from_utf8(out.stdout).unwrap();
@@ -280,11 +280,11 @@ fn a_linked_worktree_whose_branch_cannot_be_read_still_names_the_worktree() {
 #[test]
 fn the_main_working_tree_shows_its_branch_and_no_worktree() {
     let dir = temp_dir("jev-statusline-repo-");
-    let dir = jev_router::osdirs::simplify(std::fs::canonicalize(&dir).unwrap());
+    let dir = jev_claude_core::osdirs::simplify(std::fs::canonicalize(&dir).unwrap());
     let ok = Command::new("git").args(["init", "-q", "-b", "main-line"]).current_dir(&dir).status().unwrap();
     assert!(ok.success());
-    let ws = jev_router::jsjson::to_bytes(&Value::Object({
-        let mut o = jev_router::jsjson::Object::new();
+    let ws = jev_claude_core::jsjson::to_bytes(&Value::Object({
+        let mut o = jev_claude_core::jsjson::Object::new();
         o.insert("current_dir", s(&dir.to_string_lossy()));
         o
     }));

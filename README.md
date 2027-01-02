@@ -92,7 +92,7 @@ table above), 2 downloading the archive for your platform from the latest
 match the release's `SHA256SUMS`; a mismatch installs nothing), 4 installing it into
 `~/jev-claude-rust`, 5 putting it on your PATH, and 6 running the installed `jev-check` as a final
 test. Then it asks for your Jev key, and optionally an Anthropic API key, and saves them to
-`~/.jev-router.env`, readable only by you.
+`~/.jev-claude.env`, readable only by you.
 
 Step 4 unpacks the archive beside the install folder and swaps it in only when every program is
 there; an earlier install is kept until the new one's `jev-check` has run in step 6, and is put back
@@ -195,7 +195,7 @@ says why. There is no automatic source build: build the programs yourself, as
 
 Run the same line again. It downloads the latest release, checks it, replaces the install, and
 says which version it replaced (`updated 0.10.0 -> 0.11.0`, or `reinstalled version 0.11.0`). Your
-settings in `~/.jev-router.env` stay. (An install made with the Windows MSI is updated by running the
+settings in `~/.jev-claude.env` stay. (An install made with the Windows MSI is updated by running the
 newer MSI instead; see [doc/RUST.md](doc/RUST.md#the-windows-installer-msi).)
 
 ### Removing
@@ -233,10 +233,10 @@ On Windows there are no links; the installer put the install's `bin` folder on y
 instead. Remove that entry (Settings > System > About > Advanced system settings > Environment
 Variables > Path), and `%USERPROFILE%\.local\bin` too if you only added it for Claude Code.
 
-The programs also leave a few files you can delete: the `~/.jev-router` folder (`first-run.json`,
+The programs also leave a few files you can delete: the `~/.jev-claude` folder (`first-run.json`,
 `update.json`), `~/.jev-claude.log` (written only with `JEV_DEBUG`), and the status folder,
 `jev-claude-<uid>` (on Windows `jev-claude`) in your temp directory, or your `JEV_STATUS_DIR`.
-`~/.jev-router.env` is your own file and stays, as does Claude Code.
+`~/.jev-claude.env` is your own file and stays, as does Claude Code.
 [doc/RUST.md](doc/RUST.md#install-a-release) has the details.
 
 ### Upgrading from the Node edition
@@ -285,7 +285,7 @@ which `jev-claude` wins in that shell. A `jev-claude` that reports `Cannot find 
 
 ### Settings file and API key
 
-The installer writes your keys to `~/.jev-router.env`. To change them later, edit that file; the
+The installer writes your keys to `~/.jev-claude.env`. To change them later, edit that file; the
 install includes a commented template, `~/jev-claude-rust/.env.example` (also
 [`.env.example`](.env.example) in this repository), and each setting is explained in
 [Configuration](#configuration). To use a key for one project only, put it in a `.env` in that
@@ -329,7 +329,7 @@ If you set `JEV_INSTALL_DIR` when you installed, use that folder instead.
 Then reload the window (**Developer: Reload Window**). The extension passes `jev-claude` the path of
 its own bundled Claude Code, and `jev-claude` runs that one, so the extension and Claude Code stay
 on matching versions; the `claude` on your PATH is not used. Your Jev key is read from
-`~/.jev-router.env` as usual: the extension does not see keys you set only in a shell profile.
+`~/.jev-claude.env` as usual: the extension does not see keys you set only in a shell profile.
 Without a key, chat sessions run unrouted, and the only sign is a line in the extension's log.
 
 Only chat sessions are routed. The extension also runs short helper commands through the same
@@ -352,8 +352,8 @@ This is experimental:
 
 By default Claude Code runs on your Claude subscription sign-in. To run it on an Anthropic API key
 instead, billed per token to that key's account, create a key in the
-[Claude Console](https://platform.claude.com) and add it to `~/.jev-router.env` (on Windows
-`%USERPROFILE%\.jev-router.env`):
+[Claude Console](https://platform.claude.com) and add it to `~/.jev-claude.env` (on Windows
+`%USERPROFILE%\.jev-claude.env`):
 
 ```bash
 ANTHROPIC_API_KEY=sk-ant-...
@@ -373,8 +373,8 @@ to someone else's account. `/jev-calibrate` shows which credentials a session ru
 
 ## How a model is chosen
 
-`jev-claude` adds **Jev Router** to Claude Code's `/model` picker and starts on it. Picking another
-model pauses routing; picking **Jev Router** again resumes it.
+`jev-claude` adds **jev-claude router** to Claude Code's `/model` picker and starts on it. Picking another
+model pauses routing; picking **jev-claude router** again resumes it.
 
 For each new prompt, Jev scores the work and picks a tier:
 
@@ -490,7 +490,7 @@ An existing custom `statusLine` in your Claude Code settings is kept. Set `JEV_N
 turn Jev's off.
 
 > Choosing a model with `Enter` in `/model` can save it as Claude Code's default. `jev-claude`
-> puts your previous default back when it exits, so `jev-router` never breaks plain `claude`. If a
+> puts your previous default back when it exits, so `jev-claude` never breaks plain `claude`. If a
 > session is killed outright, the next `jev-claude` run restores it.
 
 ## Setup check
@@ -498,9 +498,9 @@ turn Jev's off.
 Run `/jev-calibrate` in a `jev-claude` session for a read-only report on your setup:
 
 ```text
-Jev Router setup check (read-only: nothing was changed)
+jev-claude router setup check (read-only: nothing was changed)
 
-Routing      on - Jev Router picks a model for each turn
+Routing      on - jev-claude router picks a model for each turn
 Claude       your Claude Code sign-in
 Tuned for    haiku claude-haiku-5-5, sonnet claude-sonnet-5-6, opus claude-opus-5-6, fable claude-fable-5-2
 Your account claude-haiku-5-5, claude-sonnet-5-6, claude-opus-5-6, claude-fable-5-2 (as of 2026-10-14 12:00:00 UTC)
@@ -513,7 +513,7 @@ Mode         installed
 `.git` and `rust/Cargo.toml`), where `/jev-calibrate retune` is available. If your account offers a
 model newer than the router was tuned for, `Newer models` names it and says to run the jev-claude
 installer again, which brings the tuning of the newest release. The report changes nothing. On the first plain launch, `jev-claude` offers to run it for you, once. The
-answer is kept in `~/.jev-router/first-run.json`; delete that file to be asked again. The offer is
+answer is kept in `~/.jev-claude/first-run.json`; delete that file to be asked again. The offer is
 skipped in a project that defines its own `jev-calibrate` skill.
 
 `/jev-claude-calibrate` is the one-command check and update: it compares the installed version with the
@@ -531,7 +531,7 @@ Run `/jev-explain` to see the factors behind the last routing decision:
 
 ```text
 ┌─────────────────────────────────┐
-│ Jev Router                      │
+│ jev-claude router               │
 │                                 │
 │ Jev request                     │
 │ Prompt: explain the router      │
@@ -568,7 +568,7 @@ operating system's temporary directory:
 
 ## Configuration
 
-Settings go in `~/.jev-router.env` (see [`.env.example`](.env.example)), in a project's `.env`, or
+Settings go in `~/.jev-claude.env` (see [`.env.example`](.env.example)), in a project's `.env`, or
 in your shell's environment.
 
 | Variable | Effect |
@@ -581,17 +581,17 @@ in your shell's environment.
 | `JEV_NO_STATUSLINE` | Turns off Jev's status line. |
 | `JEV_ICONS` | `symbols` or `text`: the status line's labels. Symbols by default; on Windows, words in the legacy console, which cannot draw them. |
 | `JEV_DEBUG` | Logs routing decisions to `~/.jev-claude.log`. |
-| `JEV_DUMP` | Saves whole request bodies for debugging. `1` writes them, owner-only, to the status directory; any other value is a path prefix. Shell or `~/.jev-router.env` only; not read from a project's `.env`. |
+| `JEV_DUMP` | Saves whole request bodies for debugging. `1` writes them, owner-only, to the status directory; any other value is a path prefix. Shell or `~/.jev-claude.env` only; not read from a project's `.env`. |
 
 Your shell's environment wins, then a `.env` in the directory you start `jev-claude` from, then
-`~/.jev-router.env`, then the older `~/.jev-claude.env`. A blank value is ignored, so a copied but
+`~/.jev-claude.env`, then the older `~/.jev-router.env` that earlier releases used. A blank value is ignored, so a copied but
 unfilled `.env.example` never hides your real key.
 
 A project's `.env` may be someone else's file, so only these settings are read from it:
 `JEV_API_KEY`, `TYPESAFE_API_KEY`, `JEV_DEBUG`, `JEV_ALLOW_FABLE`, `JEV_NO_STATUSLINE`, `JEV_ICONS`
 and the `JEV_*EFFORT` settings. `JEV_DUMP`, which names a path, and anything that could redirect
 traffic or run code, such as `ANTHROPIC_BASE_URL`, `TYPESAFE_BASE_URL` or `NODE_OPTIONS`, must be
-set in your shell or in `~/.jev-router.env`. The
+set in your shell or in `~/.jev-claude.env`. The
 Jev key itself is removed from the environment Claude Code runs with.
 
 ## How it works
@@ -603,7 +603,7 @@ reads or stores it.
 The picture at the top shows the path of one prompt: Claude Code sends its request to the proxy,
 the proxy asks Jev which model fits, and the request goes on to Anthropic on that model.
 
-Only requests for **Jev Router** are routed; a model you pick yourself passes straight through.
+Only requests for **jev-claude router** are routed; a model you pick yourself passes straight through.
 Request fields the chosen model cannot accept, such as adaptive thinking on Haiku, are removed
 before forwarding, and old MCP tool schemas that the API would reject are normalised.
 
@@ -747,7 +747,7 @@ will be released as, in the same pull request.
 - Your prompt text is sent to TypeSafe for the routing decision. Nothing else is.
 - Jev adds a short delay to the first request of each turn; tool calls within a turn add none.
 - Claude Code's request format is not a public contract. Use `JEV_DUMP` (set in your shell or
-  `~/.jev-router.env`) to diagnose changes.
+  `~/.jev-claude.env`) to diagnose changes.
 - jev-claude and its installers are written for macOS, Linux (including WSL), and Windows, and CI
   builds and tests the programs and runs the installers on all three. Hand testing against a real
   Claude Code has been on Windows 10 (PowerShell 7 and 5.1, Git Bash) with Claude Code 2.1.287;

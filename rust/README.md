@@ -46,7 +46,7 @@ cargo build --release --locked
 Keep the seven programs in `target/release/` together, because `jev-claude` runs
 `jev-statusline` from its own directory. Put that directory on `PATH`, or run
 `cargo install --path . --locked` and set `JEV_ROOT` to the clone. Your key goes in
-`~/.jev-router.env`. See the guide's
+`~/.jev-claude.env`. See the guide's
 [install](../doc/RUST.md#install-the-programs-and-put-them-on-path) and
 [configuration](../doc/RUST.md#configuration) sections.
 

@@ -759,9 +759,9 @@ pub fn assert_jev_call(call: &Record, request: &Json, retry: Option<u32>) {
     assert_eq!(call.header("authorization"), Some(format!("Bearer {JEV_KEY}")));
     assert_eq!(call.header("accept").as_deref(), Some("application/json"));
     assert_eq!(call.header("content-type").as_deref(), Some("application/json"));
-    // SPEC 5.1: jev-router-<lang>/<version>, and none of the SDK's own X-TypeSafe-* headers.
+    // SPEC 5.1: jev-claude-<lang>/<version>, and none of the SDK's own X-TypeSafe-* headers.
     let agent = call.header("user-agent").unwrap_or_default();
-    let version = agent.strip_prefix("jev-router-rust/").unwrap_or("");
+    let version = agent.strip_prefix("jev-claude-rust/").unwrap_or("");
     assert!(!version.is_empty() && !version.chars().any(char::is_whitespace), "user-agent {agent:?}");
     assert_eq!(call.header("x-typesafe-retry-count"), retry.map(|r| r.to_string()));
     let want = request.with(vec![("model", "jev-latest".into())]);

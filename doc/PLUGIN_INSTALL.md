@@ -41,7 +41,7 @@ for you.
   installer again with `JEV_ASSUME_YES=1`. If you decline, you run the commands in your own
   terminal. Keys pasted into a session are kept in its transcript, so the skill never
   asks for them. Add the Jev key by running the installer again in a normal terminal, or by
-  editing `~/.jev-router.env`.
+  editing `~/.jev-claude.env`.
 - **Skills and the status line stay with the launcher.** `jev-claude` already adds `/jev-calibrate`,
   `/jev-explain`, `/jev-legend` and its status line when it starts; the plugin does not duplicate
   them. The skills run the native programs by name, so open a new terminal after installing, so

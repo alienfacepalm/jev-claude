@@ -1,6 +1,6 @@
 //! The saved default model (SPEC 9.2).
 
-use crate::config::AUTO_MODEL;
+use crate::config::is_auto;
 use crate::fsx::write_with_mode;
 use crate::jsjson::{self, Object, Value};
 use crate::osdirs::home_dir;
@@ -32,7 +32,7 @@ fn model_of(file: &Path) -> Option<Value> {
 /// `readSavedModel(file, memo)`: `Value::Undefined` stands for `undefined`.
 pub fn read_saved_model(file: &Path, memo: &Path) -> Value {
     let Some(model) = model_of(file) else { return Value::Undefined };
-    if model.is_str(AUTO_MODEL) {
+    if is_auto(&model) {
         return model_of(memo).unwrap_or(Value::Undefined);
     }
     let write = || -> std::io::Result<()> {
@@ -50,7 +50,7 @@ pub fn read_saved_model(file: &Path, memo: &Path) -> Value {
 /// `restoreSavedModel(previous, file)`: whether it wrote.
 pub fn restore_saved_model(previous: &Value, file: &Path) -> bool {
     let Some(mut settings) = read_json(file) else { return false };
-    if settings.is_nullish() || !settings.get("model").is_str(AUTO_MODEL) {
+    if settings.is_nullish() || !is_auto(settings.get("model")) {
         return false;
     }
     let Some(o) = settings.as_object_mut() else { return false };

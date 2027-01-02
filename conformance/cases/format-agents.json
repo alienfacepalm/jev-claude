@@ -44,7 +44,7 @@
       },
       "now": 10000000
     },
-    "expected": "┌────────────────────────────────────────────────────┐\n│ Jev Router · agents this session                   │\n│                                                    │\n│ main  CLAUDE-OPUS-5-5        94%     4s            │\n│       fix the race                                 │\n│ sub   CLAUDE-HAIKU-4-5-20251001 81%     59s        │\n│       grep for callers                             │\n│ sub   CLAUDE-HAIKU-4-5       manual  1m            │\n│       pinned                                       │\n│ sub   SONNET                         1h            │\n│ sub   FABLE                  50%     2h            │\n│       very long label for a sub-agent that keeps g │\n└────────────────────────────────────────────────────┘"
+    "expected": "┌────────────────────────────────────────────────────┐\n│ jev-claude router · agents this session            │\n│                                                    │\n│ main  CLAUDE-OPUS-5-5        94%     4s            │\n│       fix the race                                 │\n│ sub   CLAUDE-HAIKU-4-5-20251001 81%     59s        │\n│       grep for callers                             │\n│ sub   CLAUDE-HAIKU-4-5       manual  1m            │\n│       pinned                                       │\n│ sub   SONNET                         1h            │\n│ sub   FABLE                  50%     2h            │\n│       very long label for a sub-agent that keeps g │\n└────────────────────────────────────────────────────┘"
   },
   {
     "name": "no agents",
@@ -80,7 +80,7 @@
       },
       "now": 10000000
     },
-    "expected": "┌────────────────────────────────────────────────────┐\n│ Jev Router · agents this session                   │\n│                                                    │\n│ main  CLAUDE-SONNET-5-5              0s            │\n└────────────────────────────────────────────────────┘"
+    "expected": "┌────────────────────────────────────────────────────┐\n│ jev-claude router · agents this session            │\n│                                                    │\n│ main  CLAUDE-SONNET-5-5              0s            │\n└────────────────────────────────────────────────────┘"
   },
   {
     "name": "missing at and future at",
@@ -99,7 +99,7 @@
       },
       "now": 10000000
     },
-    "expected": "┌────────────────────────────────────────────────────┐\n│ Jev Router · agents this session                   │\n│                                                    │\n│ main  OPUS                           0s            │\n│ sub   UNKNOWN                        0s            │\n└────────────────────────────────────────────────────┘"
+    "expected": "┌────────────────────────────────────────────────────┐\n│ jev-claude router · agents this session            │\n│                                                    │\n│ main  OPUS                           0s            │\n│ sub   UNKNOWN                        0s            │\n└────────────────────────────────────────────────────┘"
   },
   {
     "name": "minutes and hours",
@@ -126,7 +126,7 @@
       },
       "now": 10000000
     },
-    "expected": "┌────────────────────────────────────────────────────┐\n│ Jev Router · agents this session                   │\n│                                                    │\n│ sub   UNKNOWN                        2m            │\n│ sub   UNKNOWN                        2m            │\n│ sub   UNKNOWN                        60m           │\n│ sub   UNKNOWN                        1h            │\n└────────────────────────────────────────────────────┘"
+    "expected": "┌────────────────────────────────────────────────────┐\n│ jev-claude router · agents this session            │\n│                                                    │\n│ sub   UNKNOWN                        2m            │\n│ sub   UNKNOWN                        2m            │\n│ sub   UNKNOWN                        60m           │\n│ sub   UNKNOWN                        1h            │\n└────────────────────────────────────────────────────┘"
   },
   {
     "name": "long model id",
@@ -143,7 +143,7 @@
       },
       "now": 10000000
     },
-    "expected": "┌────────────────────────────────────────────────────┐\n│ Jev Router · agents this session                   │\n│                                                    │\n│ main  ANTHROPIC.CLAUDE-OPUS-5-5-20260901-LONG 100% │\n└────────────────────────────────────────────────────┘"
+    "expected": "┌────────────────────────────────────────────────────┐\n│ jev-claude router · agents this session            │\n│                                                    │\n│ main  ANTHROPIC.CLAUDE-OPUS-5-5-20260901-LONG 100% │\n└────────────────────────────────────────────────────┘"
   },
   {
     "name": "confidence rounding",
@@ -166,7 +166,7 @@
       },
       "now": 10000000
     },
-    "expected": "┌────────────────────────────────────────────────────┐\n│ Jev Router · agents this session                   │\n│                                                    │\n│ main  OPUS                   95%     0s            │\n│ sub   HAIKU                  1%      0s            │\n└────────────────────────────────────────────────────┘"
+    "expected": "┌────────────────────────────────────────────────────┐\n│ jev-claude router · agents this session            │\n│                                                    │\n│ main  OPUS                   95%     0s            │\n│ sub   HAIKU                  1%      0s            │\n└────────────────────────────────────────────────────┘"
   },
   {
     "name": "no main",
@@ -183,6 +183,6 @@
       },
       "now": 10000000
     },
-    "expected": "┌────────────────────────────────────────────────────┐\n│ Jev Router · agents this session                   │\n│                                                    │\n│ sub   HAIKU                          0s            │\n│       only sub                                     │\n└────────────────────────────────────────────────────┘"
+    "expected": "┌────────────────────────────────────────────────────┐\n│ jev-claude router · agents this session            │\n│                                                    │\n│ sub   HAIKU                          0s            │\n│       only sub                                     │\n└────────────────────────────────────────────────────┘"
   }
 ]

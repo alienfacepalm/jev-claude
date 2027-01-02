@@ -12,9 +12,9 @@ mod common;
 use common::*;
 use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
-use jev_router::config::Model;
-use jev_router::envx;
-use jev_router::router::{RouteArgs, ask_jev};
+use jev_claude_core::config::Model;
+use jev_claude_core::envx;
+use jev_claude_core::router::{RouteArgs, ask_jev};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -229,7 +229,7 @@ async fn past_http_date_retries_promptly() {
 async fn future_http_date_is_waited_for() {
     let _guard = LOCK.lock().await;
     // An HTTP date has whole seconds, so wait for the next second to be most of a second away.
-    let now_ms = jev_router::timefmt::now_ms();
+    let now_ms = jev_claude_core::timefmt::now_ms();
     let next_whole = (now_ms / 1000.0).floor() * 1000.0 + 2000.0;
     let date = http_date(next_whole);
     let date: &'static str = Box::leak(date.into_boxed_str());
@@ -242,7 +242,7 @@ async fn future_http_date_is_waited_for() {
 
 /// `Sun, 06 Nov 1994 08:49:37 GMT` for a time in milliseconds.
 fn http_date(ms: f64) -> String {
-    let iso = jev_router::timefmt::iso(ms); // 1994-11-06T08:49:37.000Z
+    let iso = jev_claude_core::timefmt::iso(ms); // 1994-11-06T08:49:37.000Z
     let (y, mo, d, t) = (&iso[0..4], &iso[5..7], &iso[8..10], &iso[11..19]);
     let months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
     let month = months[mo.parse::<usize>().unwrap() - 1];

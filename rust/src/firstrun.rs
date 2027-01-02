@@ -8,8 +8,12 @@ use std::io::{BufRead, Write};
 use std::path::{Component, Path, PathBuf};
 use std::sync::LazyLock;
 
-/// `<home>/.jev-router/first-run.json`, fixed at start.
-pub static FIRST_RUN_FILE: LazyLock<PathBuf> = LazyLock::new(|| home_dir().join(".jev-router").join("first-run.json"));
+/// `<home>/.jev-claude/first-run.json`, fixed at start.
+pub static FIRST_RUN_FILE: LazyLock<PathBuf> = LazyLock::new(|| home_dir().join(".jev-claude").join("first-run.json"));
+
+/// Where an earlier release kept the marker: an offer recorded there still counts as made.
+pub static LEGACY_FIRST_RUN_FILE: LazyLock<PathBuf> =
+    LazyLock::new(|| home_dir().join(".jev-router").join("first-run.json"));
 
 /// Whether the first-run offer was already made (the marker file exists).
 pub fn was_offered(file: &Path) -> bool {

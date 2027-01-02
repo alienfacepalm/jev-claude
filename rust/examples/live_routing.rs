@@ -7,9 +7,9 @@
 //! cargo run --manifest-path rust/Cargo.toml --release --example live_routing
 //! ```
 
-use jev_router::envx;
-use jev_router::proxy::{claude_models, newest_per_tier};
-use jev_router::router::{RouteArgs, ask_jev};
+use jev_claude_core::envx;
+use jev_claude_core::proxy::{claude_models, newest_per_tier};
+use jev_claude_core::router::{RouteArgs, ask_jev};
 
 /// One sample per tier, cheapest first.
 const PROMPTS: [&str; 4] = [
@@ -21,13 +21,13 @@ const PROMPTS: [&str; 4] = [
 
 #[tokio::main]
 async fn main() {
-    jev_router::init();
-    jev_router::env::load_process_env();
+    jev_claude_core::init();
+    jev_claude_core::env::load_process_env();
     let key = envx::get("JEV_API_KEY").or_else(|| envx::get("TYPESAFE_API_KEY"));
     if key.is_none_or(|k| k.trim().is_empty()) {
         eprintln!(
             "live_routing: no Jev API key. Set JEV_API_KEY (or TYPESAFE_API_KEY) in the environment or in \
-             ~/.jev-router.env; this asks the real Jev and spends its credit."
+             ~/.jev-claude.env; this asks the real Jev and spends its credit."
         );
         std::process::exit(1);
     }

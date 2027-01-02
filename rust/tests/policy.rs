@@ -7,10 +7,10 @@
 mod common;
 
 use common::*;
-use jev_router::config::{available_tiers, questions, should_use_exact_model};
-use jev_router::envx::{EnvMap, map};
-use jev_router::jsjson::Value;
-use jev_router::policy::{Decision, decide, detect_override, detect_override_str};
+use jev_claude_core::config::{available_tiers, questions, should_use_exact_model};
+use jev_claude_core::envx::{EnvMap, map};
+use jev_claude_core::jsjson::Value;
+use jev_claude_core::policy::{Decision, decide, detect_override, detect_override_str};
 
 const ALL: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 

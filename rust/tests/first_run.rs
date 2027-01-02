@@ -7,7 +7,7 @@
 mod common;
 
 use common::*;
-use jev_router::firstrun::{Answer, ask_yes_no, mark_offered, shadows_skill, should_offer, was_offered};
+use jev_claude_core::firstrun::{Answer, ask_yes_no, mark_offered, shadows_skill, should_offer, was_offered};
 use std::io::{BufRead, Read};
 
 fn args(a: &[&str]) -> Vec<String> {

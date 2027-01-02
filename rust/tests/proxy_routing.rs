@@ -9,9 +9,9 @@
 mod common;
 
 use common::*;
-use jev_router::jsjson::{self, Value};
-use jev_router::proxy::{ProxyOptions, RouteFn, start_proxy};
-use jev_router::status::read_status;
+use jev_claude_core::jsjson::{self, Value};
+use jev_claude_core::proxy::{ProxyOptions, RouteFn, start_proxy};
+use jev_claude_core::status::read_status;
 use std::sync::{Arc, Mutex};
 
 static GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
@@ -28,7 +28,7 @@ fn real_request() -> Value {
 }
 
 fn session() -> Value {
-    jev_router::proxy::session_of(&real_request())
+    jev_claude_core::proxy::session_of(&real_request())
 }
 
 /// The same conversation one step later: Claude ran a tool and is sending back its result.
@@ -51,7 +51,7 @@ struct Harness {
     port: u16,
     seen: Arc<Mutex<Vec<Seen>>>,
     prompts: Arc<Mutex<Vec<String>>>,
-    _proxy: jev_router::proxy::ProxyHandle,
+    _proxy: jev_claude_core::proxy::ProxyHandle,
     _gate: tokio::sync::MutexGuard<'static, ()>,
 }
 
@@ -118,10 +118,10 @@ async fn a_real_print_mode_request_is_routed_on_the_users_prompt() {
 async fn an_unwritable_jev_dump_path_does_not_stop_the_turn_being_routed() {
     // A real misconfiguration: the dump directory does not exist, so the dump cannot be written.
     let missing = std::env::temp_dir().join("jev-no-such-dir").join("nested").join("dump");
-    jev_router::envx::set("JEV_DUMP", &missing.to_string_lossy());
+    jev_claude_core::envx::set("JEV_DUMP", &missing.to_string_lossy());
     let h = harness(|_| "claude-haiku-5-5", 0.92).await;
     let res = h.post(&real_request()).await;
-    jev_router::envx::unset_overlay("JEV_DUMP");
+    jev_claude_core::envx::unset_overlay("JEV_DUMP");
     assert_eq!(res.status, 200, "the API would reject the sentinel with a 400");
     assert_eq!(h.bodies()[0].get("model"), &s("claude-haiku-5-5"), "routed as usual, dump or no dump");
 }

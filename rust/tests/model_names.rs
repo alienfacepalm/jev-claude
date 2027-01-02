@@ -4,7 +4,7 @@
 // edition's suite, tag v0.11.0); Markdown backticks would change them.
 #![allow(clippy::doc_markdown)]
 
-use jev_router::model_names::short_name;
+use jev_claude_core::model_names::short_name;
 
 fn name(s: &str) -> Option<String> {
     short_name(s.as_bytes())

@@ -1,8 +1,8 @@
 //! The read-only setup report behind /jev-calibrate (SPEC 13).
-use jev_router::config::{AUTO_MODEL, TIERS, fable_allowed, tier_of_str};
-use jev_router::envx::{self, ProcessEnv};
-use jev_router::jsjson::join_array;
-use jev_router::status::{calibration_file, read_calibration};
+use jev_claude_core::config::{TIERS, fable_allowed, is_auto_id, tier_of_str};
+use jev_claude_core::envx::{self, ProcessEnv};
+use jev_claude_core::jsjson::join_array;
+use jev_claude_core::status::{calibration_file, read_calibration};
 use std::io::Write;
 
 fn row(label: &str, text: &str) -> String {
@@ -10,28 +10,28 @@ fn row(label: &str, text: &str) -> String {
 }
 
 fn main() {
-    jev_router::init();
+    jev_claude_core::init();
     // A source checkout (SPEC 13): `rust/Cargo.toml` beside the `.git` directory of the root, which
     // is the folder holding the jev-calibrate skill or, when set, JEV_ROOT as given (SPEC 2.4). A
     // release folder has neither, and tuning lives in `rust/src/config.rs`.
-    let repository = jev_router::repo::root()
+    let repository = jev_claude_core::repo::root()
         .is_some_and(|r| r.join(".git").exists() && r.join("rust").join("Cargo.toml").is_file());
-    let routing = envx::get("ANTHROPIC_CUSTOM_MODEL_OPTION").as_deref() == Some(AUTO_MODEL);
+    let routing = envx::get("ANTHROPIC_CUSTOM_MODEL_OPTION").is_some_and(|m| is_auto_id(&m));
     let calibration = read_calibration(&calibration_file());
-    let mut lines = vec!["Jev Router setup check (read-only: nothing was changed)".to_string(), String::new()];
+    let mut lines = vec!["jev-claude router setup check (read-only: nothing was changed)".to_string(), String::new()];
 
     let model = envx::get("ANTHROPIC_MODEL").unwrap_or_default();
-    let pinned = !model.is_empty() && model != AUTO_MODEL;
+    let pinned = !model.is_empty() && !is_auto_id(&model);
     lines.push(row(
         "Routing",
         &if !routing {
-            "off - no JEV_API_KEY found. Add JEV_API_KEY=... to ~/.jev-router.env and restart jev-claude.".to_string()
+            "off - no JEV_API_KEY found. Add JEV_API_KEY=... to ~/.jev-claude.env and restart jev-claude.".to_string()
         } else if pinned {
             format!(
-                "available, but this session started on {model} because ANTHROPIC_MODEL is set. Choose Jev Router in /model to route."
+                "available, but this session started on {model} because ANTHROPIC_MODEL is set. Choose jev-claude router in /model to route."
             )
         } else {
-            "on - Jev Router picks a model for each turn".to_string()
+            "on - jev-claude router picks a model for each turn".to_string()
         },
     ));
     lines.push(row(
@@ -56,7 +56,7 @@ fn main() {
             // `models.join(", ") || "no Claude models listed"`: null elements join as empty.
             let joined = join_array(&calibration.models, ", ").to_string_lossy();
             let listed = if joined.is_empty() { "no Claude models listed".to_string() } else { joined };
-            lines.push(row("Your account", &format!("{listed} (as of {})", jev_router::timefmt::display_utc(at))));
+            lines.push(row("Your account", &format!("{listed} (as of {})", jev_claude_core::timefmt::display_utc(at))));
             let offered: Vec<Option<&str>> =
                 calibration.models.iter().map(|m| m.as_str().and_then(|s| tier_of_str(s.as_bytes()))).collect();
             let missing: Vec<&str> =

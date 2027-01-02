@@ -158,7 +158,7 @@ pub fn stage_bundle(bin_dir: &Path, stage_dir: &Path, target: &str, root: &Path)
     // The JSON.stringify(..., null, 2) layout the programs have always read.
     write(
         &stage_dir.join("package.json"),
-        &format!("{{\n  \"name\": \"jev-router\",\n  \"version\": \"{version}\",\n  \"private\": true\n}}\n"),
+        &format!("{{\n  \"name\": \"jev-claude\",\n  \"version\": \"{version}\",\n  \"private\": true\n}}\n"),
     )?;
     copy(&root.join(".env.example"), &stage_dir.join(".env.example"))?;
     copy(&root.join("LICENSE"), &stage_dir.join("LICENSE"))?;

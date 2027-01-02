@@ -34,8 +34,8 @@ at runtime; an out-of-date tuning only changes the fallback ids and the "new mod
 
 - **A newer release exists:** run the installer line, exactly as `/jev-installer:install` step 1
   gives it for the user's shell. Run it without any yes option, on its own, so the user approves
-  it. It replaces the programs, keeps the settings and `~/.jev-router.env`, and ends with `jev-check`.
-  Never set `JEV_ASSUME_YES` yourself, never read `~/.jev-router.env`, never ask for a key here.
+  it. It replaces the programs, keeps the settings and `~/.jev-claude.env`, and ends with `jev-check`.
+  Never set `JEV_ASSUME_YES` yourself, never read `~/.jev-claude.env`, never ask for a key here.
 - If the installer cannot replace the install folder, because a running `jev-claude` (on Windows
   that includes this session when it was started by `jev-claude`) holds the programs open, do not
   retry: tell the user to exit and run the same line in their own terminal.

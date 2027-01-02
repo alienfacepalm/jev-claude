@@ -54,7 +54,7 @@ if [ -z "${HOME:-}" ]; then
   printf '[jev] HOME is not set, so there is nowhere to put the settings file. Set HOME and run this installer again.\n' >&2
   exit 1
 fi
-ENV_FILE="$HOME/.jev-router.env"
+ENV_FILE="$HOME/.jev-claude.env"
 RELEASE_BASE="${JEV_RELEASE_URL:-https://github.com/alienfacepalm/jev-claude/releases}"
 RELEASE_BASE="${RELEASE_BASE%/}"
 CLAUDE_BASE="${JEV_CLAUDE_INSTALL_BASE:-https://claude.ai}"
@@ -149,10 +149,11 @@ ask_yes_no() {
 # Reads "version" out of a package.json without Node or jq.
 version_in() { sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$1/package.json" 2>/dev/null | head -n 1 || true; }
 
-# Does this folder look like a jev-claude install: the package.json the release ships (name jev-router)
+# Does this folder look like a jev-claude install: the package.json the release ships (named jev-claude,
+# or jev-router in a release before the rename)
 # and a jev-claude program in bin/? Anything else is somebody else's folder and is never replaced.
 is_jev_install() {
-  grep -Eq '"name"[[:space:]]*:[[:space:]]*"jev-router"' "$1/package.json" 2>/dev/null &&
+  grep -Eq '"name"[[:space:]]*:[[:space:]]*"jev-(claude|router)"' "$1/package.json" 2>/dev/null &&
     { [ -f "$1/bin/jev-claude" ] || [ -f "$1/bin/jev-claude.exe" ]; }
 }
 
@@ -615,7 +616,7 @@ detect_platform() {
     if [ -n "${USERPROFILE:-}" ] && command -v cygpath >/dev/null 2>&1; then
       HOME="$(cygpath -u "$USERPROFILE")"
       export HOME
-      ENV_FILE="$HOME/.jev-router.env"
+      ENV_FILE="$HOME/.jev-claude.env"
     fi
   fi
   DIR="${JEV_INSTALL_DIR:-$HOME/jev-claude-rust}"
@@ -1457,7 +1458,16 @@ EOT
 step_check
 install_programs
 
-# The keys, kept in ~/.jev-router.env where only you can read it.
+# The keys, kept in ~/.jev-claude.env where only you can read it. An earlier release kept them in
+# ~/.jev-router.env: the file is renamed, so the keys carry over.
+LEGACY_ENV_FILE="$(dirname "$ENV_FILE")/.jev-router.env"
+if [ ! -e "$ENV_FILE" ] && [ ! -L "$ENV_FILE" ] && { [ -e "$LEGACY_ENV_FILE" ] || [ -L "$LEGACY_ENV_FILE" ]; }; then
+  if mv "$LEGACY_ENV_FILE" "$ENV_FILE" 2>/dev/null; then
+    say "Moved your settings from $LEGACY_ENV_FILE to $ENV_FILE"
+  else
+    say "Could not move $LEGACY_ENV_FILE to $ENV_FILE; move it yourself. Until then the programs still read the old file."
+  fi
+fi
 if [ ! -f "$ENV_FILE" ]; then
   cp "$DIR/.env.example" "$ENV_FILE" 2>/dev/null || fail "Could not create $ENV_FILE. The programs are installed; copy $DIR/.env.example there yourself, then add your keys."
 fi

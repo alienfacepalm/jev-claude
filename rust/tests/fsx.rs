@@ -4,7 +4,7 @@
 mod common;
 
 use common::temp_dir;
-use jev_router::fsx::rename_over;
+use jev_claude_core::fsx::rename_over;
 use std::fs;
 use std::path::Path;
 

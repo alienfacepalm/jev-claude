@@ -8,7 +8,7 @@
 mod common;
 
 use common::*;
-use jev_router::config::TIERS;
+use jev_claude_core::config::TIERS;
 use std::process::Command;
 
 /// Width of the label column.
@@ -73,7 +73,7 @@ const NOT_READ: &str = "not read yet - Claude Code has not loaded the model list
 fn no_calibration_says_not_read_yet() {
     for calibration in [None, Some("null"), Some(r#"{"models":["claude-opus-5-5"],"newer":[]}"#)] {
         let r = report(calibration, &[]);
-        assert_eq!(r.lines().next(), Some("Jev Router setup check (read-only: nothing was changed)"));
+        assert_eq!(r.lines().next(), Some("jev-claude router setup check (read-only: nothing was changed)"));
         assert_eq!(row(&r, "Your account"), NOT_READ, "{calibration:?}");
         assert!(!has_row(&r, "Newer models"), "{calibration:?}:\n{r}");
         assert_eq!(row(&r, "Tuned for"), tuned_for());
@@ -124,14 +124,14 @@ fn a_full_list_has_no_not_offered_row_and_no_newer_models() {
 fn routing_rows() {
     let r = report(None, &[]);
     assert!(row(&r, "Routing").starts_with("off - no JEV_API_KEY found"), "{r}");
-    let on = "on - Jev Router picks a model for each turn";
+    let on = "on - jev-claude router picks a model for each turn";
     assert_eq!(row(&report(None, &[("ANTHROPIC_CUSTOM_MODEL_OPTION", "jev-router")]), "Routing"), on);
     let r = report(None, &[("ANTHROPIC_CUSTOM_MODEL_OPTION", "jev-router"), ("ANTHROPIC_MODEL", "jev-router")]);
     assert_eq!(row(&r, "Routing"), on);
     let r = report(None, &[("ANTHROPIC_CUSTOM_MODEL_OPTION", "jev-router"), ("ANTHROPIC_MODEL", "claude-opus-5-5")]);
     assert_eq!(
         row(&r, "Routing"),
-        "available, but this session started on claude-opus-5-5 because ANTHROPIC_MODEL is set. Choose Jev Router in /model to route."
+        "available, but this session started on claude-opus-5-5 because ANTHROPIC_MODEL is set. Choose jev-claude router in /model to route."
     );
 }
 

@@ -7,26 +7,26 @@
 mod common;
 
 use common::*;
-use jev_router::config::{effort_floor, forced_effort, is_auto, tier_of};
-use jev_router::envx::{EnvMap, map};
-use jev_router::jsjson::{self, Value};
-use jev_router::jsstr::JsStr;
-use jev_router::proxy::{
+use jev_claude_core::config::{effort_floor, forced_effort, is_auto, tier_of};
+use jev_claude_core::envx::{EnvMap, map};
+use jev_claude_core::jsjson::{self, Value};
+use jev_claude_core::jsstr::JsStr;
+use jev_claude_core::proxy::{
     Mains, ProxyOptions, RouteFn, agent_label, agent_of, apply_tier, claude_models, conversation_key, new_turn_prompt,
     newer_than_calibrated, newest_per_tier, sanitize_schema, session_of, start_proxy,
 };
-use jev_router::status::{
+use jev_claude_core::status::{
     Agent, STALE_AFTER_MS, agent_view, agent_view_now, mark_manual, prune_stale, read_calibration, read_status,
     write_calibration, write_decision, write_status,
 };
-use jev_router::timefmt::now_ms;
+use jev_claude_core::timefmt::now_ms;
 use std::sync::{Arc, Mutex};
 
 fn pid() -> u32 {
     std::process::id()
 }
 
-fn ids(models: &[jev_router::config::Model]) -> Vec<String> {
+fn ids(models: &[jev_claude_core::config::Model]) -> Vec<String> {
     models.iter().map(|m| m.id.to_string_lossy()).collect()
 }
 
@@ -51,7 +51,8 @@ fn apply(body: &str, tier: &str, env: &EnvMap) -> Value {
 /// "only the sentinel model is routed"
 #[test]
 fn only_the_sentinel_model_is_routed() {
-    assert!(is_auto(&s("jev-router")));
+    assert!(is_auto(&s("jev-claude")));
+    assert!(is_auto(&s("jev-router")), "the name earlier releases used still routes");
     assert!(!is_auto(&s("claude-opus-4-6")), "a model the user picked is theirs");
     assert!(!is_auto(&s("claude-haiku-4-5-20251001")), "internal Haiku calls pass through");
     assert!(!is_auto(&Value::Undefined));

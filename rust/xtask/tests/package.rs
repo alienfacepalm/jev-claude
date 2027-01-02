@@ -56,7 +56,7 @@ fn the_installed_jev_calibrate_only_reports_re_tuning_needs_a_clone_of_the_repos
     }
     assert!(out.contains("Report only (the default)"), "{out}");
     assert!(out.contains("re-tuning is done in\na clone of the router's repository"), "{out}");
-    assert!(out.lines().any(|l| l == "description: Check Jev Router's setup and models (read-only)."), "{out}");
+    assert!(out.lines().any(|l| l == "description: Check jev-claude router's setup and models (read-only)."), "{out}");
     assert!(out.ends_with(".\n") && !out.ends_with("\n\n"), "ends with one newline");
 }
 
@@ -241,7 +241,7 @@ fn package_stage_only_keeps_the_folder_and_writes_no_archive() {
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     let stage = tmp.path().join("dist").join("jev-claude-windows-x64");
     assert!(stage.join("bin").join("jev-claude.exe").is_file());
-    assert!(std::fs::read_to_string(stage.join("package.json")).unwrap().contains("\"name\": \"jev-router\""));
+    assert!(std::fs::read_to_string(stage.join("package.json")).unwrap().contains("\"name\": \"jev-claude\""));
     assert!(!tmp.path().join("dist").join("jev-claude-windows-x64.tar.gz").exists());
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(!stdout.lines().any(|l| l.split_once("  ").is_some_and(|(sha, _)| sha.len() == 64)), "{stdout}");

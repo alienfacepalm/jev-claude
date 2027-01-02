@@ -33,5 +33,5 @@ edition no longer exists in the tree; it is available at the git tag `v0.11.0`.
 | [../conformance/README.md](../conformance/README.md) | The shared fixtures, the frozen golden cases and the black-box conformance tests |
 | [../conformance/cases/README.md](../conformance/cases/README.md) | The golden-case encoding and how to call each case file |
 
-Configuration lives in `~/.jev-router.env`; the settings are listed in the README's
+Configuration lives in `~/.jev-claude.env`; the settings are listed in the README's
 [Configuration](../README.md#configuration) section.

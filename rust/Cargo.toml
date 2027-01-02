@@ -1,5 +1,5 @@
 [package]
-name = "jev-router"
+name = "jev-claude"
 version = "0.0.0"
 edition = "2024"
 rust-version = "1.85"
@@ -8,7 +8,7 @@ license = "MIT"
 publish = false
 
 [lib]
-name = "jev_router"
+name = "jev_claude_core"
 path = "src/lib.rs"
 
 # The product crate sits at the root of the workspace; xtask holds the developer and CI tasks

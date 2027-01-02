@@ -64,7 +64,7 @@
   $selfPath = $PSCommandPath
   # The profile folder, as the installed programs find it: USERPROFILE on Windows, then HOME.
   $userHome = if ($env:USERPROFILE) { $env:USERPROFILE } else { $HOME }
-  $envFile = Join-Path $userHome '.jev-router.env'
+  $envFile = Join-Path $userHome '.jev-claude.env'
 
   function Say([string]$message) { Write-Host "[jev] $message" }
   function Have([string]$command) { [bool](Get-Command $command -ErrorAction SilentlyContinue) }
@@ -102,10 +102,10 @@
     try { (Get-Content -LiteralPath (Join-Path $folder 'package.json') -Raw | ConvertFrom-Json).version } catch { $null }
   }
   # Is this folder a jev-claude install, which this installer may replace? Its package.json names
-  # jev-router and its bin folder holds jev-claude.exe. Any other folder is never moved or deleted.
+  # jev-claude (jev-router before the rename) and its bin folder holds jev-claude.exe. Any other folder is never moved or deleted.
   function Test-JevInstall([string]$folder) {
     if (-not (Test-Path -LiteralPath (Join-Path $folder 'bin\jev-claude.exe') -PathType Leaf)) { return $false }
-    try { return ((Get-Content -LiteralPath (Join-Path $folder 'package.json') -Raw | ConvertFrom-Json).name -eq 'jev-router') } catch { return $false }
+    try { return ((Get-Content -LiteralPath (Join-Path $folder 'package.json') -Raw | ConvertFrom-Json).name -in @('jev-claude', 'jev-router')) } catch { return $false }
   }
   # The HTTP status behind a failed request: 0 when nothing answered.
   function Http-Status($errorRecord) {
@@ -860,7 +860,13 @@
     if (Test-Path -LiteralPath $stage) { Remove-Item -Recurse -Force -LiteralPath $stage -ErrorAction SilentlyContinue }
   }
 
-  # The keys, kept in ~\.jev-router.env inside your own profile.
+  # The keys, kept in ~\.jev-claude.env inside your own profile. An earlier release kept them in
+  # ~\.jev-router.env: the file is renamed, so the keys carry over.
+  $legacyEnvFile = Join-Path $userHome '.jev-router.env'
+  if (-not (Test-Path -LiteralPath $envFile) -and (Test-Path -LiteralPath $legacyEnvFile)) {
+    try { Move-Item -LiteralPath $legacyEnvFile -Destination $envFile -ErrorAction Stop; Say "Moved your settings from $legacyEnvFile to $envFile" }
+    catch { Say "Could not move $legacyEnvFile to $envFile; move it yourself. Until then the programs still read the old file." }
+  }
   if (-not (Test-Path -LiteralPath $envFile)) {
     try { Copy-Item -LiteralPath (Join-Path $installDir '.env.example') -Destination $envFile -ErrorAction Stop }
     catch { throw "[jev] Could not create $envFile. The programs are installed; copy $(Join-Path $installDir '.env.example') there yourself, then add your keys." }

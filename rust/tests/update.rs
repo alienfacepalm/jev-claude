@@ -9,9 +9,9 @@
 mod common;
 
 use common::*;
-use jev_router::jsjson::Value;
-use jev_router::timefmt::{iso, parse_iso};
-use jev_router::update::{
+use jev_claude_core::jsjson::Value;
+use jev_claude_core::timefmt::{iso, parse_iso};
+use jev_claude_core::update::{
     CHECK_EVERY_MS, apply_update, check_for_update_now, compare_versions, is_check_due, needs_install, read_state,
     update_notice, write_state,
 };
@@ -285,7 +285,8 @@ fn a_release_folder_that_is_no_git_clone_has_no_update() {
     let dir = temp_dir("jev-update-release-");
     std::fs::write(dir.join("package.json"), pkg("0.1.0")).unwrap();
     let found = check_for_update_now(&dir);
-    let keys: Vec<String> = found.as_object().unwrap().keys().map(jev_router::jsstr::JsStr::to_string_lossy).collect();
+    let keys: Vec<String> =
+        found.as_object().unwrap().keys().map(jev_claude_core::jsstr::JsStr::to_string_lossy).collect();
     assert_eq!(keys, ["checkedAt", "available"]);
     assert_eq!(found.get("available"), &Value::Bool(false));
     let at = found.get("checkedAt").as_str().unwrap().to_string_lossy();

@@ -7,8 +7,8 @@
 mod common;
 
 use common::*;
-use jev_router::explain::format_explanation;
-use jev_router::reasons::{long_reason, short_reason};
+use jev_claude_core::explain::format_explanation;
+use jev_claude_core::reasons::{long_reason, short_reason};
 use regex::Regex;
 
 /// "formats the last routing decision"

@@ -7,7 +7,7 @@ out, and what reviewing it against the real extension (2.1.340) changed.
 ## 1. Problem
 
 `jev-claude` routes a session by starting a local proxy, pointing Claude Code at it
-(`ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL=jev-router` and the custom model option variables) and
+(`ANTHROPIC_BASE_URL`, `ANTHROPIC_MODEL=jev-claude` and the custom model option variables) and
 then starting `claude`. That only happens when the user types `jev-claude` in a terminal. The
 Claude Code extension for VS Code and Cursor starts its own bundled Claude Code, so its chat panel
 never goes through Jev.
@@ -87,7 +87,7 @@ program runs through `launch_spec`, so the native build starts directly.
 
 ### 3.3 Settings
 
-The extension starts `jev-claude` without a shell, so the key comes from `~/.jev-router.env`
+The extension starts `jev-claude` without a shell, so the key comes from `~/.jev-claude.env`
 (already read by `loadEnv`), not from a terminal session's environment.
 
 ## 4. Tests (`rust/tests/launcher.rs`)
@@ -128,7 +128,7 @@ Per the project rule that docs and the changelog ship with every change:
 ## 7. Manual verification
 
 1. **Routing:** a prompt in the extension's chat panel gets a reply, and the model shows as
-   `jev-router`.
+   `jev-claude router`.
 2. **Shutdown:** after closing the panel and reloading the window, no `jev-claude` or `claude`
    process is left running.
 3. **Terminal unchanged:** `jev-claude` in a terminal behaves as in 0.13.0.
@@ -143,7 +143,7 @@ Findings go into the README's experimental section and the changelog.
 | The extension's helper commands go through the wrapper | without a fix, `workspace-trust` and the `edit-*` editors fail on `--add-dir` | fixed: only stream-json sessions are routed (3.2 step 4), tested against the real `claude.exe` |
 | The extension passes its own `--settings` | without a fix, the status line's `--settings` replaced it | fixed: no status line in wrapper mode (3.2 step 5) |
 | Several panels at once | each has its own proxy on its own port; the saved-model restore in `~/.claude/settings.json` is shared, and the last session to end writes it | existing behaviour, more likely with several panels; not changed here |
-| The panel's model picker sends `--model=<name>` | a specific model chosen in the panel replaces `jev-router` for that session | choose Jev Router in the panel's model picker; checked in 7.1 |
+| The panel's model picker sends `--model=<name>` | a specific model chosen in the panel replaces `jev-claude` for that session | choose jev-claude router in the panel's model picker; checked in 7.1 |
 | The extension turns off some of its own features while any wrapper is set (seen in 2.1.340) | fewer panel features | documented in the README; the reason the feature is labelled experimental |
 | The extension changes how it calls the wrapper | wrapper mode stops being detected and `jev-claude` falls back to the `claude` on PATH | detection is strict, so a change fails safe; revisit if reported |
 | Only the chat panel is covered, not the extension's terminal mode | terminal mode isn't routed | documented; the terminal mode can run `jev-claude` directly |

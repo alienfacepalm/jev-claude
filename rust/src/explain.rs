@@ -108,8 +108,11 @@ pub fn format_agents(status: &Value, now: f64) -> String {
         return String::new();
     }
     let rule = "\u{2500}".repeat(AGENT_WIDTH);
-    let mut lines =
-        vec![format!("\u{250C}{rule}\u{2510}"), agent_row("Jev Router \u{00B7} agents this session"), agent_row("")];
+    let mut lines = vec![
+        format!("\u{250C}{rule}\u{2510}"),
+        agent_row("jev-claude router \u{00B7} agents this session"),
+        agent_row(""),
+    ];
     for a in &all {
         let role = JsStr::from(if a.get("main").truthy() { "main" } else { "sub" }).pad_end(5);
         let model = upper(a.get("model").or(a.get("tier")).or(&Value::from("unknown"))).pad_end(22);
@@ -142,10 +145,10 @@ pub fn format_agents(status: &Value, now: f64) -> String {
 /// The last routing decision as a panel (`formatExplanation`).
 pub fn format_explanation(status: &Value) -> String {
     if !status.truthy() {
-        return "Jev Router: no routing decision has been recorded for this session.".to_string();
+        return "jev-claude router: no routing decision has been recorded for this session.".to_string();
     }
     if status.get("manual").truthy() {
-        return "Jev Router: routing is paused because you selected a model manually.".to_string();
+        return "jev-claude router: routing is paused because you selected a model manually.".to_string();
     }
     let m = status.get("metrics");
     let request = status.get("jev").get("request").get("state");
@@ -156,7 +159,7 @@ pub fn format_explanation(status: &Value) -> String {
         t.push_js(&value);
         row(t)
     };
-    let mut lines = vec![format!("\u{250C}{rule}\u{2510}"), row("Jev Router"), row(""), row("Jev request")];
+    let mut lines = vec![format!("\u{250C}{rule}\u{2510}"), row("jev-claude router"), row(""), row("Jev request")];
     lines.extend(wrapped("Prompt: ", &status.get("prompt").or(&Value::from("not recorded")).to_js_string()));
     lines.push(line("Current model: ", upper(request.get("session").get("current_model").or(&Value::from("unknown")))));
     lines.push(line(

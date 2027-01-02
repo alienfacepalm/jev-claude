@@ -2,10 +2,10 @@
 use std::io::{Read, Write};
 
 fn main() {
-    jev_router::init();
+    jev_claude_core::init();
     let mut input = Vec::new();
     let _ = std::io::stdin().read_to_end(&mut input);
-    let line = match jev_router::statusline::render(&input, &jev_router::icons::icons()) {
+    let line = match jev_claude_core::statusline::render(&input, &jev_claude_core::icons::icons()) {
         Ok(line) => line,
         Err(message) => {
             // SPEC 20: an error on stderr, nothing on stdout, exit 1.
