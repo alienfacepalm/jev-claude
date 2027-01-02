@@ -5,7 +5,7 @@
 mod common;
 
 use common::*;
-use jev_router::repo;
+use jev_claude_core::repo;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -104,7 +104,7 @@ fn run_bundle_from(base: &Path) {
         .output()
         .unwrap();
     assert!(out.status.success(), "{}{}", String::from_utf8_lossy(&out.stdout), String::from_utf8_lossy(&out.stderr));
-    let seen = jev_router::jsjson::parse_bytes(&out.stdout).unwrap();
+    let seen = jev_claude_core::jsjson::parse_bytes(&out.stdout).unwrap();
     let args: Vec<String> =
         seen.get("args").as_array().unwrap().iter().map(|a| a.as_str().unwrap().to_string_lossy()).collect();
     let at = args.iter().position(|a| a == "--add-dir").unwrap_or_else(|| panic!("{args:?}"));

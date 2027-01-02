@@ -14,7 +14,7 @@ jev-claude/
 ├─ README.md  doc/       # user and developer documentation (doc/README.md is the index)
 │                        #   doc/images/ holds the README's how-it-works picture (a light and a dark SVG)
 ├─ package.json          # the release version only (see below); no scripts, no dependencies
-├─ .env.example  LICENSE  # the settings template (copied to ~/.jev-router.env by the installers)
+├─ .env.example  LICENSE  # the settings template (copied to ~/.jev-claude.env by the installers)
 ├─ .github/workflows/    # ci.yml (every job, then the release)
 ├─ .github/actions/  .github/scripts/   # the release-target composite action; CI scripts (static linking, skill lines, build-msi.ps1, test-msi.ps1)
 ├─ installer/windows/    # jev-claude.wxs: the WiX source of the Windows installer (MSI)
@@ -24,7 +24,7 @@ jev-claude/
 ├─ conformance/          # frozen golden cases, fixtures and the vendored env-file parser (test data)
 ├─ dist/                 # release archives from `cargo xtask package` (git-ignored)
 └─ rust/                 # the implementation
-   ├─ Cargo.toml  Cargo.lock      # package jev-router ([lints] policy) and the workspace (., xtask)
+   ├─ Cargo.toml  Cargo.lock      # package jev-claude ([lints] policy) and the workspace (., xtask)
    ├─ rustfmt.toml  .cargo/config.toml   # 120 columns; rustdoc warnings are errors; the `cargo xtask` alias
    ├─ src/  src/bin/     # the library, and one file per program
    ├─ tests/             # unit, golden (golden.rs) and black-box conformance (conformance_*.rs,
@@ -111,7 +111,7 @@ dependencies, nothing runs `npm` or `pnpm` on it, and it is not an installable p
 ```
 bin/                 the seven programs
 .claude/skills/      the repository's three skills
-package.json         name (jev-router) and release version only
+package.json         name (jev-claude) and release version only
 .env.example  LICENSE
 ```
 

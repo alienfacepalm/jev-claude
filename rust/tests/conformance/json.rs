@@ -4,7 +4,7 @@
 //! JavaScript's serialisation exactly: object keys in insertion order with integer-like keys first
 //! (ECMAScript `OrdinaryOwnPropertyKeys`), shortest round-trip numbers written as `Number#toString`
 //! writes them, and `JSON.stringify`'s string escapes. It is written here rather than taken from
-//! the crate under test (`jev_router::jsjson`), so the harness shares no code with the programs it
+//! the crate under test (`jev_claude_core::jsjson`), so the harness shares no code with the programs it
 //! checks. The inputs are well-formed UTF-8 (no lone surrogates), which is all it supports.
 
 use std::fmt::Write as _;

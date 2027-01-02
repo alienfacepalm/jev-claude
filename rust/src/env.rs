@@ -168,11 +168,11 @@ fn read(file: &Path) -> BTreeMap<String, String> {
 }
 
 /// `loadEnv({cwd, home, env})`: existing variables win, then the project `.env` (allow-listed
-/// keys), then `~/.jev-router.env`, then `~/.jev-claude.env`.
+/// keys), then `~/.jev-claude.env`, then the earlier name `~/.jev-router.env`.
 pub fn load_env(cwd: &Path, home: &Path, env: &mut dyn EnvMut) {
     let project = read(&cwd.join(".env")).into_iter().filter(|(k, _)| is_project_key(k));
     let all: Vec<(String, String)> =
-        project.chain(read(&home.join(".jev-router.env"))).chain(read(&home.join(".jev-claude.env"))).collect();
+        project.chain(read(&home.join(".jev-claude.env"))).chain(read(&home.join(".jev-router.env"))).collect();
     for (key, value) in all {
         if !value.is_empty() && env.get(&key).is_none() {
             env.set(&key, &value);

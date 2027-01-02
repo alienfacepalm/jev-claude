@@ -1,20 +1,20 @@
 //! The launcher (SPEC 10).
 
-use jev_router::config::AUTO_MODEL;
-use jev_router::env::{apply_child_env, load_process_env};
-use jev_router::envx;
-use jev_router::firstrun::{
-    Answer, FIRST_RUN_FILE, ask_yes_no, mark_offered, shadows_skill, should_offer, was_offered,
+use jev_claude_core::config::AUTO_MODEL;
+use jev_claude_core::env::{apply_child_env, load_process_env};
+use jev_claude_core::envx;
+use jev_claude_core::firstrun::{
+    Answer, FIRST_RUN_FILE, LEGACY_FIRST_RUN_FILE, ask_yes_no, mark_offered, shadows_skill, should_offer, was_offered,
 };
-use jev_router::jsjson::{self, Object, Value};
-use jev_router::launch::{
+use jev_claude_core::jsjson::{self, Object, Value};
+use jev_claude_core::launch::{
     command_for, is_claude_subcommand, is_stream_session, launch_spec, resolve_command, wrapped_claude,
 };
-use jev_router::log::LOG_FILE;
-use jev_router::osdirs::home_dir;
-use jev_router::proxy::{ProxyHandle, ProxyOptions, start_proxy};
-use jev_router::settings::{USER_SETTINGS, read_saved_model, restore_saved_model, saved_model_memo};
-use jev_router::status::{settings_file, write_private};
+use jev_claude_core::log::LOG_FILE;
+use jev_claude_core::osdirs::home_dir;
+use jev_claude_core::proxy::{ProxyHandle, ProxyOptions, start_proxy};
+use jev_claude_core::settings::{USER_SETTINGS, read_saved_model, restore_saved_model, saved_model_memo};
+use jev_claude_core::status::{settings_file, write_private};
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::process::ExitStatus;
@@ -245,7 +245,7 @@ fn exit_code(status: ExitStatus) -> i32 {
 
 #[tokio::main]
 async fn main() {
-    jev_router::init();
+    jev_claude_core::init();
     let saved_model_before = read_saved_model(&USER_SETTINGS, &saved_model_memo());
     load_process_env();
 
@@ -259,7 +259,7 @@ async fn main() {
         cli.remove(0);
     }
     let mut args = cli.clone();
-    let root = jev_router::repo::root();
+    let root = jev_claude_core::repo::root();
     // `jev-claude mcp list` and the like manage Claude Code, they do not start a session: they
     // get none of what a session gets (`--add-dir`, which they reject, the proxy, the status
     // line) and run on `childEnv()` alone (SPEC 10.3). As a process wrapper, only the extension's
@@ -282,9 +282,14 @@ async fn main() {
 
     let cwd = std::env::current_dir().unwrap_or_default();
     let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
-    if should_offer(&cli, interactive, was_offered(&FIRST_RUN_FILE), shadows_skill(&cwd, root)) {
+    if should_offer(
+        &cli,
+        interactive,
+        was_offered(&FIRST_RUN_FILE) || was_offered(&LEGACY_FIRST_RUN_FILE),
+        shadows_skill(&cwd, root),
+    ) {
         let answer = ask_first_run(
-            "[jev] First run: check your Jev Router setup now with /jev-calibrate?\n\
+            "[jev] First run: check your jev-claude router setup now with /jev-calibrate?\n\
              [jev] It only reads your setup and changes nothing, using a little of your Claude usage. [Y/n] ",
         )
         .await;
@@ -326,7 +331,7 @@ async fn main() {
             ("ANTHROPIC_BASE_URL".to_string(), format!("http://127.0.0.1:{}", proxy.port)),
             ("CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY".to_string(), "1".to_string()),
             ("ANTHROPIC_CUSTOM_MODEL_OPTION".to_string(), AUTO_MODEL.to_string()),
-            ("ANTHROPIC_CUSTOM_MODEL_OPTION_NAME".to_string(), "Jev Router".to_string()),
+            ("ANTHROPIC_CUSTOM_MODEL_OPTION_NAME".to_string(), "jev-claude router".to_string()),
             (
                 "ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION".to_string(),
                 "Route each turn to the cheapest model that can do it".to_string(),
@@ -358,7 +363,7 @@ async fn main() {
         eprint(&format!(
             "[jev] no JEV_API_KEY found - starting Claude Code without routing\n\
              [jev] set it in {} to enable routing\n",
-            home_dir().join(".jev-router.env").to_string_lossy()
+            home_dir().join(".jev-claude.env").to_string_lossy()
         ));
     }
 

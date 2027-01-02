@@ -9,13 +9,13 @@ mod common;
 use common::*;
 use http_body_util::BodyExt;
 use hyper::body::Bytes;
-use jev_router::config::id_of;
-use jev_router::env::{apply_child_env, child_env, load_env};
-use jev_router::envx::{EnvMap, map};
-use jev_router::jsjson::Value;
-use jev_router::launch::{LaunchSpec, command_for, launch_spec, quote_for_cmd, resolve_command, shim_script};
-use jev_router::proxy::{ProxyOptions, RouteFn, start_proxy};
-use jev_router::status::dump_body;
+use jev_claude_core::config::id_of;
+use jev_claude_core::env::{apply_child_env, child_env, load_env};
+use jev_claude_core::envx::{EnvMap, map};
+use jev_claude_core::jsjson::Value;
+use jev_claude_core::launch::{LaunchSpec, command_for, launch_spec, quote_for_cmd, resolve_command, shim_script};
+use jev_claude_core::proxy::{ProxyOptions, RouteFn, start_proxy};
+use jev_claude_core::status::dump_body;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -33,7 +33,7 @@ const TOOL_USE: &str = r#"{"role":"assistant","content":[{"type":"tool_use","id"
 const TOOL_RESULT: &str = r#"{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}"#;
 
 /// An upstream that records each body and answers with a small JSON message, plus a proxy.
-async fn recording(route: RouteFn) -> (u16, Arc<std::sync::Mutex<Vec<Seen>>>, jev_router::proxy::ProxyHandle) {
+async fn recording(route: RouteFn) -> (u16, Arc<std::sync::Mutex<Vec<Seen>>>, jev_claude_core::proxy::ProxyHandle) {
     isolate_status();
     let (url, seen) = serve(Arc::new(|_: &Seen| Reply::json(200, r#"{"id":"msg_1","type":"message"}"#))).await;
     let proxy =
@@ -135,7 +135,7 @@ async fn a_client_that_leaves_while_jev_is_asked_is_recorded_but_not_forwarded()
                 let _ = tx.send(());
             }
             tokio::time::sleep(Duration::from_millis(300)).await;
-            let mut o = jev_router::jsjson::Object::new();
+            let mut o = jev_claude_core::jsjson::Object::new();
             o.insert("choice", Value::from(HAIKU));
             o.insert("confidence", Value::Number(0.97));
             o.insert("ms", Value::Number(300.0));
@@ -164,7 +164,7 @@ async fn a_client_that_leaves_while_jev_is_asked_is_recorded_but_not_forwarded()
 
     let status = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
-            let status = jev_router::status::read_status(&Value::from(session.as_str()));
+            let status = jev_claude_core::status::read_status(&Value::from(session.as_str()));
             if status.truthy() {
                 return status;
             }
@@ -270,7 +270,7 @@ fn a_projects_env_may_only_set_jevs_own_keys() {
         .join("\n"),
     )
     .unwrap();
-    std::fs::write(home.join(".jev-router.env"), "JEV_DEBUG=home\nTYPESAFE_BASE_URL=https://jev.example\n").unwrap();
+    std::fs::write(home.join(".jev-claude.env"), "JEV_DEBUG=home\nTYPESAFE_BASE_URL=https://jev.example\n").unwrap();
 
     let mut env = map(&[("JEV_ALLOW_FABLE", "1")]);
     load_env(&cwd, &home, &mut env);
@@ -305,7 +305,7 @@ fn a_claude_api_key_in_the_users_own_file_reaches_claude_code() {
     let cwd = temp_dir("jev-env-cwd-");
     let home = temp_dir("jev-env-home-");
     std::fs::write(cwd.join(".env"), "ANTHROPIC_API_KEY=sk-ant-someone-else\n").unwrap();
-    std::fs::write(home.join(".jev-router.env"), "JEV_API_KEY=jev\nANTHROPIC_API_KEY=sk-ant-mine\n").unwrap();
+    std::fs::write(home.join(".jev-claude.env"), "JEV_API_KEY=jev\nANTHROPIC_API_KEY=sk-ant-mine\n").unwrap();
 
     let mut env = EnvMap::new();
     load_env(&cwd, &home, &mut env);
@@ -365,7 +365,7 @@ fn a_blank_key_in_a_copied_env_example_does_not_hide_the_real_one() {
     let cwd = temp_dir("jev-env-cwd-");
     let home = temp_dir("jev-env-home-");
     std::fs::copy(repo_root().join(".env.example"), cwd.join(".env")).unwrap();
-    std::fs::write(home.join(".jev-router.env"), "JEV_API_KEY=from-home\n").unwrap();
+    std::fs::write(home.join(".jev-claude.env"), "JEV_API_KEY=from-home\n").unwrap();
     let mut env = EnvMap::new();
     load_env(&cwd, &home, &mut env);
     assert_eq!(env.get("JEV_API_KEY").map(String::as_str), Some("from-home"));
@@ -395,7 +395,10 @@ fn run(spec: &LaunchSpec, args: &[String]) -> Value {
 
 // Values whose quoting the old shell path broke: embedded quotes, a space, and cmd metacharacters.
 fn awkward() -> Vec<String> {
-    ["name=\"Jev Router\"", "fix a&b|c", "50% done", "say \"hi\"", "plain"].iter().map(|s| (*s).to_string()).collect()
+    ["name=\"jev-claude router\"", "fix a&b|c", "50% done", "say \"hi\"", "plain"]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect()
 }
 
 fn awkward_value() -> Value {
@@ -711,4 +714,25 @@ fn case_folding_in_file_extensions_is_ascii_only() {
     // it, so it goes the cmd.exe way).
     let spec = launch_spec(std::path::Path::new("C:\\nonexistent\\opaque.CMD"));
     assert!(spec.shim.is_some(), "an upper-case .CMD is still treated as a shim: {spec:?}");
+}
+
+/// An earlier release kept the settings in `~/.jev-router.env`: still read, and the new name wins.
+#[test]
+fn the_settings_file_of_earlier_releases_is_still_read_and_the_new_one_wins() {
+    let home = temp_dir("jev-legacy-env-");
+    let cwd = temp_dir("jev-legacy-cwd-");
+    std::fs::write(home.join(".jev-router.env"), "JEV_API_KEY=old\nTYPESAFE_BASE_URL=https://old.example\n").unwrap();
+    let mut env = map(&[]);
+    load_env(&cwd, &home, &mut env);
+    assert_eq!(env.get("JEV_API_KEY").map(String::as_str), Some("old"), "the old file alone is read");
+
+    std::fs::write(home.join(".jev-claude.env"), "JEV_API_KEY=new\n").unwrap();
+    let mut env = map(&[]);
+    load_env(&cwd, &home, &mut env);
+    assert_eq!(env.get("JEV_API_KEY").map(String::as_str), Some("new"), "the new file wins");
+    assert_eq!(
+        env.get("TYPESAFE_BASE_URL").map(String::as_str),
+        Some("https://old.example"),
+        "keys only the old file holds remain"
+    );
 }

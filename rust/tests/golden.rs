@@ -5,11 +5,11 @@
 mod common;
 
 use common::*;
-use jev_router::config::{self, Model, effort_floor, fable_allowed, forced_effort};
-use jev_router::envx::EnvMap;
-use jev_router::jsjson::{self, Object, Value};
-use jev_router::jsstr::{JsStr, math_round, number_to_string, to_fixed2, utf16_len_bytes};
-use jev_router::{explain, icons, launch, legend, model_names, policy, proxy, reasons, status, update, worktree};
+use jev_claude_core::config::{self, Model, effort_floor, fable_allowed, forced_effort};
+use jev_claude_core::envx::EnvMap;
+use jev_claude_core::jsjson::{self, Object, Value};
+use jev_claude_core::jsstr::{JsStr, math_round, number_to_string, to_fixed2, utf16_len_bytes};
+use jev_claude_core::{explain, icons, launch, legend, model_names, policy, proxy, reasons, status, update, worktree};
 use std::cell::RefCell;
 
 fn env_of(v: &Value) -> EnvMap {
@@ -248,7 +248,7 @@ fn icon_set(set: &Value) -> icons::Icons {
 #[test]
 fn usage_meters() {
     check_cases("usage-meters", &mut |i| {
-        Ok(Value::from(jev_router::usage::usage_meters(i.get("rateLimits"), &icon_set(i.get("set")))))
+        Ok(Value::from(jev_claude_core::usage::usage_meters(i.get("rateLimits"), &icon_set(i.get("set")))))
     });
 }
 
@@ -328,7 +328,7 @@ fn quote_for_cmd() {
 fn parse_env() {
     check_cases("parse-env", &mut |i| {
         let text = i.get("text").to_js_string().to_string_lossy();
-        let parsed = jev_router::env::parse_env(&text);
+        let parsed = jev_claude_core::env::parse_env(&text);
         // Compare as a map: order the result the way the expected object is ordered.
         let mut o = Object::new();
         for (k, v) in parsed {
@@ -338,12 +338,12 @@ fn parse_env() {
     });
 }
 
-/// Every parse-env case, written to the user's `~/.jev-router.env` and loaded through
+/// Every parse-env case, written to the user's `~/.jev-claude.env` and loaded through
 /// `env::load_env`'s real file path (SPEC 9.1), yields the expected keys minus blank values: a
 /// blank line in a copied `.env.example` must not hide a key set elsewhere. (A port of the retired
 /// Node edition's `env-cases.test.mjs`, tag v0.11.0.)
 #[test]
-fn every_parse_env_golden_case_loads_the_same_keys_from_the_users_jev_router_env() {
+fn every_parse_env_golden_case_loads_the_same_keys_from_the_users_jev_claude_env() {
     let cases = load_cases("parse-env");
     assert!(!cases.is_empty());
     let mut failures = Vec::new();
@@ -351,9 +351,9 @@ fn every_parse_env_golden_case_loads_the_same_keys_from_the_users_jev_router_env
         let home = temp_dir("jev-env-cases-home-");
         let cwd = temp_dir("jev-env-cases-cwd-");
         let text = case.input.get("text").to_js_string().to_string_lossy();
-        std::fs::write(home.join(".jev-router.env"), text.as_bytes()).unwrap();
+        std::fs::write(home.join(".jev-claude.env"), text.as_bytes()).unwrap();
         let mut got = EnvMap::new();
-        jev_router::env::load_env(&cwd, &home, &mut got);
+        jev_claude_core::env::load_env(&cwd, &home, &mut got);
         let Value::Object(expected) = &case.expected else {
             panic!("parse-env / {}: expected an object, got {:?}", case.name, case.expected)
         };
@@ -535,21 +535,21 @@ async fn fake_jev() -> FakeJev {
 #[tokio::test]
 async fn jev_request() {
     let jev = fake_jev().await;
-    jev_router::envx::set("TYPESAFE_BASE_URL", &format!("http://127.0.0.1:{}", jev.port));
-    jev_router::envx::set("JEV_API_KEY", "conformance-test-key");
+    jev_claude_core::envx::set("TYPESAFE_BASE_URL", &format!("http://127.0.0.1:{}", jev.port));
+    jev_claude_core::envx::set("JEV_API_KEY", "conformance-test-key");
     let cases = load_cases("jev-request");
     let mut failures = Vec::new();
     for case in &cases {
         let i = &case.input;
         *jev.reply.lock().unwrap() = i.get("response").to_js_string().to_string_lossy();
         jev.seen.lock().unwrap().clear();
-        let args = jev_router::router::RouteArgs {
+        let args = jev_claude_core::router::RouteArgs {
             prompt: i.get("prompt").to_js_string(),
             current: i.get("current").to_js_string(),
             context_tokens: i.get("contextTokens").to_number(),
             models: models_of(i.get("models")),
         };
-        let result = jev_router::router::ask_jev(args).await;
+        let result = jev_claude_core::router::ask_jev(args).await;
         let seen = jev.seen.lock().unwrap().clone();
         let e = &case.expected;
         let mut problems = Vec::new();

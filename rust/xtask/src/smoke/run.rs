@@ -642,7 +642,7 @@ pub fn install(installer: &Installer, work: &Path, setup: &Setup) -> Result<Run,
     }
     create_dir_all(&home)?;
     if matches!(setup.keys, Keys::Prewritten) {
-        let file = home.join(".jev-router.env");
+        let file = home.join(".jev-claude.env");
         write_file(&file, PREWRITTEN_KEYS, false)?;
         #[cfg(unix)]
         {

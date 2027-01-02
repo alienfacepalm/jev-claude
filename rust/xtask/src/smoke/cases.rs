@@ -572,7 +572,7 @@ fn keys(ctx: &mut Ctx, e: &Installer) -> Result<(), String> {
     let mut setup = ctx.base();
     setup.keys = spec;
     let run = ctx.go(e, &setup)?;
-    let file = run.home.join(".jev-router.env");
+    let file = run.home.join(".jev-claude.env");
     let text = read(&file);
     let lines: Vec<&str> = text.lines().collect();
     ctx.exits_0(&run, "with no settings file and keys in the environment, the install succeeds");
@@ -608,9 +608,23 @@ fn keys(ctx: &mut Ctx, e: &Installer) -> Result<(), String> {
     let run = ctx.go(e, &setup)?;
     ctx.exits_0(&run, "with no key at all the install still succeeds");
     ctx.says(&run, "Add your Jev key later", "and says to add the key later");
-    let text = read(&run.home.join(".jev-router.env"));
+    let text = read(&run.home.join(".jev-claude.env"));
     let none = !text.lines().any(|l| l.starts_with("JEV_API_KEY=") && l.len() > "JEV_API_KEY=".len());
     ctx.on(&run, none, "and saves no key");
+
+    // An earlier release kept the settings in ~/.jev-router.env: the file is renamed, keys and all.
+    let mut setup = ctx.base();
+    setup.keys = Keys::Env { jev: None, anthropic: None };
+    let setup = setup.seed(move |home| {
+        std::fs::write(home.join(".jev-router.env"), "JEV_API_KEY=k-smoke-legacy-4\n").map_err(|e| e.to_string())
+    });
+    let run = ctx.go(e, &setup)?;
+    ctx.exits_0(&run, "a settings file under its earlier name: the install succeeds");
+    ctx.says(&run, "Moved your settings from", "and says it moved the file");
+    ctx.on(&run, !run.home.join(".jev-router.env").exists(), "and the earlier name is gone");
+    let kept = read(&run.home.join(".jev-claude.env")).lines().any(|l| l == "JEV_API_KEY=k-smoke-legacy-4");
+    ctx.on(&run, kept, "and the key is in the new file");
+    ctx.never_says(&run, "k-smoke-legacy-4", "and never prints the key");
 
     // A settings file that is a link into a dotfiles folder stays a link.
     #[cfg(unix)]
@@ -624,12 +638,12 @@ fn keys(ctx: &mut Ctx, e: &Installer) -> Result<(), String> {
         setup.keys = Keys::Env { jev: Some("k-smoke-jev-3".into()), anthropic: None };
         let setup = setup.seed(move |home| {
             std::fs::copy(&example, &target).map_err(|e| format!("cannot copy .env.example: {e}"))?;
-            std::os::unix::fs::symlink(&target, home.join(".jev-router.env")).map_err(|e| e.to_string())
+            std::os::unix::fs::symlink(&target, home.join(".jev-claude.env")).map_err(|e| e.to_string())
         });
         let run = ctx.go(e, &setup)?;
         ctx.exits_0(&run, "a settings file that is a link: the install succeeds");
         let link =
-            std::fs::symlink_metadata(run.home.join(".jev-router.env")).is_ok_and(|m| m.file_type().is_symlink());
+            std::fs::symlink_metadata(run.home.join(".jev-claude.env")).is_ok_and(|m| m.file_type().is_symlink());
         ctx.on(&run, link, "and the settings file is still a link");
         let kept = read(&dotfiles.join("env")).lines().filter(|l| *l == "JEV_API_KEY=k-smoke-jev-3").count() == 1;
         ctx.on(&run, kept, "and the key was written through it");

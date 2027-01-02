@@ -70,9 +70,9 @@ Never set `JEV_ASSUME_YES` on your own judgement, never edit the commands the in
 and never run an install command of your own instead of the installer's.
 
 The installer saves no key in this session: it skips its key prompts inside Claude Code and only
-creates `~/.jev-router.env` (readable only by the user) for the keys. That is intended. **Never ask
+creates `~/.jev-claude.env` (readable only by the user) for the keys. That is intended. **Never ask
 the user to paste a key into this conversation, never pass one to the installer, and never read
-`~/.jev-router.env`:** anything typed here is kept in the transcript.
+`~/.jev-claude.env`:** anything typed here is kept in the transcript.
 
 If the installer says it could not replace the install folder (a running `jev-claude` or Claude
 Code session that uses it holds the programs open, which on Windows includes this session when it
@@ -91,7 +91,7 @@ Say this, in your own words, and then stop:
 
 1. **Add the Jev key.** Create one at https://console.typesafe.ai/keys, then either run the
    installer line again in a normal terminal, where it asks for the key without showing it, or
-   open `~/.jev-router.env` in an editor and paste the key after `JEV_API_KEY=`. Without a key,
+   open `~/.jev-claude.env` in an editor and paste the key after `JEV_API_KEY=`. Without a key,
    `jev-claude` starts Claude Code without routing and says so.
 2. **Open a new terminal** if the installer said to (it adds a folder to the PATH the first time).
 3. **Exit this session and start `jev-claude`** from any project, instead of `claude`. Plain

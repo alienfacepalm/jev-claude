@@ -191,7 +191,7 @@ async fn attempt(
             .header("authorization", format!("Bearer {key}"))
             .header("accept", "application/json")
             .header("content-type", "application/json")
-            .header("user-agent", format!("jev-router-rust/{}", crate::repo::release_version()))
+            .header("user-agent", format!("jev-claude-rust/{}", crate::repo::release_version()))
             .header("content-length", body.len().to_string());
         if retry > 0 {
             req = req.header("x-typesafe-retry-count", retry.to_string());

@@ -1,5 +1,5 @@
 //! Developer and CI tasks for jev-claude, run as `cargo xtask <command>` from `rust/`. Nothing here
-//! is shipped: the release holds only the seven programs of the `jev-router` crate.
+//! is shipped: the release holds only the seven programs of the `jev-claude` crate.
 //!
 //! - [`bump`]: the next release version, from the commits being released (the CI `release` job).
 //! - [`package`]: the release archive the installers download (the CI `binaries` job, and

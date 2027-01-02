@@ -4,8 +4,8 @@
 // edition's suite, tag v0.11.0); Markdown backticks would change them.
 #![allow(clippy::doc_markdown)]
 
-use jev_router::envx::{EnvMap, map};
-use jev_router::icons::{Icons, icons_for};
+use jev_claude_core::envx::{EnvMap, map};
+use jev_claude_core::icons::{Icons, icons_for};
 
 fn is_text(set: Icons) -> bool {
     set.dir == "dir"

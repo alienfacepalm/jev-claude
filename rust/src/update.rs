@@ -10,8 +10,9 @@ use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::time::Duration;
 
-/// `<home>/.jev-router/update.json`, fixed at start.
-pub static UPDATE_FILE: LazyLock<PathBuf> = LazyLock::new(|| home_dir().join(".jev-router").join("update.json"));
+/// `<home>/.jev-claude/update.json`, fixed at start (a cache of the latest release, so an earlier
+/// release's copy under `~/.jev-router/` is not read).
+pub static UPDATE_FILE: LazyLock<PathBuf> = LazyLock::new(|| home_dir().join(".jev-claude").join("update.json"));
 
 /// How long a check stays fresh.
 pub const CHECK_EVERY_MS: f64 = 6.0 * 60.0 * 60.0 * 1000.0;

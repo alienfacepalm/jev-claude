@@ -1,10 +1,10 @@
 [
   {
-    "name": "\"name=\\\"Jev Router\\\"\"",
+    "name": "\"name=\\\"jev-claude router\\\"\"",
     "input": {
-      "arg": "name=\"Jev Router\""
+      "arg": "name=\"jev-claude router\""
     },
-    "expected": "^^^\"name=\\^^^\"Jev^^^ Router\\^^^\"^^^\""
+    "expected": "^^^\"name=\\^^^\"jev-claude^^^ router\\^^^\"^^^\""
   },
   {
     "name": "\"fix a&b|c\"",

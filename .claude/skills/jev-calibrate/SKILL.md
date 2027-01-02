@@ -1,6 +1,6 @@
 ---
 name: jev-calibrate
-description: Check Jev Router's setup and models (read-only). In the router's own repository, `retune` re-tunes it for new Claude models.
+description: Check jev-claude router's setup and models (read-only). In the router's own repository, `retune` re-tunes it for new Claude models.
 disable-model-invocation: true
 allowed-tools: Bash(jev-check *) PowerShell(jev-check *)
 ---
@@ -35,7 +35,7 @@ clone's `rust/target/release` first on PATH, and run `/jev-calibrate retune` aga
 
 ## Repository: re-calibrate (only on `retune`)
 
-When the arguments are `retune` and the report says `Mode repository`, re-calibrate Jev Router for
+When the arguments are `retune` and the report says `Mode repository`, re-calibrate jev-claude router for
 the current Claude models, using the report as part of step 1. The repo is the directory containing
 this skill's `.claude` folder: `${CLAUDE_SKILL_DIR}/../../..`. Work there, on a branch. Every
 command below runs from that directory.

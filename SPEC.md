@@ -41,7 +41,7 @@ the implementation's notes justify another, **may** is optional.
 
 jev-claude is a launcher for Claude Code. It starts a local HTTP proxy on `127.0.0.1`, points
 Claude Code at it with `ANTHROPIC_BASE_URL`, and launches the real `claude` CLI. For each new user
-turn whose request names the sentinel model `jev-router`, the proxy asks TypeSafe's Jev model
+turn whose request names the sentinel model `jev-claude` (or `jev-router`, its name in earlier releases), the proxy asks TypeSafe's Jev model
 which Claude tier fits, applies a local policy to the answer, rewrites the request to that model,
 and forwards it to Anthropic (or to an upstream proxy that was already configured). It publishes
 each decision to per-session status files, which a status-line command, an explanation command,
@@ -85,7 +85,7 @@ underscore (`first-run` in 11 is `firstrun.rs`, `model-names` in 12.3 is `model_
   are packaging, not behaviour. The installers install the Rust programs from a release archive
   built by `cargo xtask package`, which holds `bin/` (the seven programs), `.claude/skills/` (the
   repository's skills, which run the native programs by name, found on PATH), a `package.json`
-  holding only `"name": "jev-router"`, the release version and `"private": true`, and `.env.example`
+  holding only `"name": "jev-claude"`, the release version and `"private": true`, and `.env.example`
   and `LICENSE`. That folder is what section 2.4 walks up to, so those programs need no `JEV_ROOT`.
   The installers treat a folder as an earlier install, which they may set aside and replace, only
   when its `package.json` has that name and its `bin/` holds `jev-claude` (or `jev-claude.exe`), so
@@ -107,7 +107,7 @@ black-box tests' expectations); the tests that read it live in `rust/tests/`.
 
 ```
 rust/
-  Cargo.toml                  package jev-router, edition 2024, rust-version 1.85; the workspace (., xtask)
+  Cargo.toml                  package jev-claude, edition 2024, rust-version 1.85; the workspace (., xtask)
   src/lib.rs, src/<module>.rs
   src/bin/<program>.rs        one per program in 1.1
   tests/                      integration, golden (16.2) and black-box conformance (16.3) tests
@@ -142,7 +142,7 @@ The release version lives only in the root `package.json` (`"version"`). Each im
 fixed version `0.0.0` and is never bumped. Code that needs the release version (5.1, 14) reads it
 from the root `package.json` at run time, or uses `0.0.0` when there is no root. The root
 `package.json` is a version file, not an npm package. A release archive carries its own, written by
-`cargo xtask package` with the fixed name `jev-router` (1.2).
+`cargo xtask package` with the fixed name `jev-claude` (1.2).
 
 ### 2.4 Repository root
 
@@ -395,7 +395,7 @@ the newest model of its tier in the routing catalog (7.1; the live catalog, else
 
 - `tierOf(model)`: the first tier whose `family` is a substring of `model`; null for non-strings.
 - `idOf(name)`, `tierSpec(name)`, `rankOf(name)` (-1 when unknown), `TIER_NAMES`.
-- `AUTO_MODEL = "jev-router"`; `isAuto(m)` is strict equality with that string.
+- `AUTO_MODEL = "jev-claude"` and `LEGACY_AUTO_MODEL = "jev-router"`; `isAuto(m)` is strict equality with either string, and `isAutoId` the same for a plain id.
 - `fableAllowed(env)`: false only when `JEV_ALLOW_FABLE`, trimmed (3.5), matches
   `^(0|false|no|off)$` case-insensitively. `availableTiers(env)` is `TIER_NAMES` minus fable when
   not allowed.
@@ -452,7 +452,7 @@ that package did that matters.)
   (10, step 6) uses truthiness instead, so an empty `JEV_API_KEY` from the real environment with a
   real `TYPESAFE_API_KEY` routes but sends `Bearer ` with nothing; preserve that.
 - Headers: `Authorization: Bearer <key>`, `Accept: application/json`,
-  `Content-Type: application/json`, `User-Agent: jev-router-rust/<release version>` (a future port
+  `Content-Type: application/json`, `User-Agent: jev-claude-rust/<release version>` (a future port
   names its language in place of `rust`),
   and on retry *n* (1-based) `X-TypeSafe-Retry-Count: <n>`. The SDK's `X-TypeSafe-SDK` and
   `X-TypeSafe-Runtime` headers are not sent.
@@ -870,8 +870,8 @@ Sources in priority order; earlier wins and an existing environment variable bea
 
 1. `<cwd>/.env`, only keys `JEV_API_KEY`, `TYPESAFE_API_KEY`, `JEV_DEBUG`, `JEV_ALLOW_FABLE`,
    `JEV_NO_STATUSLINE`, `JEV_ICONS`, and keys matching `^JEV_(?:[A-Z]+_)?(?:FORCE_)?EFFORT$`;
-2. `<home>/.jev-router.env`, every key;
-3. `<home>/.jev-claude.env`, every key.
+2. `<home>/.jev-claude.env`, every key;
+3. `<home>/.jev-router.env`, every key (the name earlier releases used; read so existing settings keep working).
 
 A key is set only when absent from `env` and its value is non-empty. Missing or unreadable files
 are skipped. Each file is parsed by Node's `util.parseEnv`, whose algorithm is
@@ -913,7 +913,7 @@ In order:
    `[jev]   https://code.claude.com/docs/en/setup` (one line each) and exit 1.
 5. First-run offer (11) when `shouldOffer({args: argv[1:], interactive: stdin and stdout are
    TTYs, offered: wasOffered(), shadowed: shadowsSkill(cwd, root)})`. The question is these two
-   lines, the second ending in a space and no newline: `[jev] First run: check your Jev Router
+   lines, the second ending in a space and no newline: `[jev] First run: check your jev-claude router
    setup now with /jev-calibrate?` and `[jev] It only reads your setup and changes nothing, using a
    little of your Claude usage. [Y/n] `. `interrupt` exits 130; a non-null answer is
    recorded with `markOffered`; `true` inserts `/jev-calibrate check` as the first element of
@@ -925,17 +925,17 @@ In order:
    `http:` or `https:` URL: the launcher then prints `[jev] invalid upstream URL
    (ANTHROPIC_BASE_URL): <value>` to stderr and exits 1 before Claude Code starts) and set in `env`:
    `ANTHROPIC_BASE_URL=http://127.0.0.1:<port>`, `CLAUDE_CODE_ENABLE_GATEWAY_MODEL_DISCOVERY=1`,
-   `ANTHROPIC_CUSTOM_MODEL_OPTION=jev-router`, `ANTHROPIC_CUSTOM_MODEL_OPTION_NAME=Jev Router`,
+   `ANTHROPIC_CUSTOM_MODEL_OPTION=jev-claude`, `ANTHROPIC_CUSTOM_MODEL_OPTION_NAME=jev-claude router`,
    `ANTHROPIC_CUSTOM_MODEL_OPTION_DESCRIPTION=Route each turn to the cheapest model that can do it`,
    `ANTHROPIC_CUSTOM_MODEL_OPTION_SUPPORTED_CAPABILITIES=thinking,adaptive_thinking,interleaved_thinking,effort,max_effort`,
-   `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1`, and `ANTHROPIC_MODEL=jev-router` when
+   `CLAUDE_CODE_DISABLE_UNKNOWN_MODEL_WINDOW_ENFORCEMENT=1`, and `ANTHROPIC_MODEL=jev-claude` when
    the parent's `ANTHROPIC_MODEL` is unset **or empty**. Register exit cleanup: close the proxy,
    `restoreSavedModel(savedModelBefore)`. Append the status-line args (10.1), unless `wrapped` is not
    null (10.4). Under `JEV_DEBUG` and
    an inherited base URL, print `[jev] upstream <url>`; under `JEV_DEBUG` with a TTY stdout, print
    `[jev] routing decisions -> <LOG_FILE>`.
    Otherwise print `[jev] no JEV_API_KEY found - starting Claude Code without routing` and
-   `[jev] set it in <home>/.jev-router.env to enable routing` (home joined with the platform
+   `[jev] set it in <home>/.jev-claude.env to enable routing` (home joined with the platform
    separator) and launch without the proxy.
 7. Spawn `claude` (10.2) with inherited stdio and `env`. Exit with its exit code, or 1 when it was
    killed by a signal. If spawning fails, print `[jev] could not start Claude Code: <message>`
@@ -1023,7 +1023,7 @@ appear, because an extension's stdin and stdout are not TTYs. The program is lau
 
 ## 11. First run (`first-run`)
 
-- Marker `<home>/.jev-router/first-run.json`, `{"offeredAt": ISO, "accepted": bool}`;
+- Marker `<home>/.jev-claude/first-run.json`, `{"offeredAt": ISO, "accepted": bool}`;
   `wasOffered` is whether the file can be read. `markOffered` creates the directory; errors are
   swallowed.
 - `shouldOffer` = `interactive && !offered && !shadowed && args.length === 0`.
@@ -1156,7 +1156,7 @@ The status line puts the result straight after the context share (12). Golden ca
 
 ## 14. Update library (`update`)
 
-Implementations provide, with the same results: `UPDATE_FILE = <home>/.jev-router/update.json`,
+Implementations provide, with the same results: `UPDATE_FILE = <home>/.jev-claude/update.json`,
 `CHECK_EVERY_MS = 6 h`, `readState`, `writeState` (unique temp file + `renameOver` (3.11), errors swallowed),
 `isCheckDue` (the last check is due when `checkedAt` is missing, does not parse, is in the future,
 or is at least `everyMs` old; implementations parse the `toISOString` form only and treat anything else as
@@ -1284,7 +1284,7 @@ amend an entry.
 
 The tests check, using the comparison rules of 7.7: forwarded bodies and headers for routed,
 passthrough, auxiliary, tool-continuation, and malformed requests; the Jev request, its
-`User-Agent` by the pattern `jev-router-rust/<version>` (19.6); streaming (chunks arrive before
+`User-Agent` by the pattern `jev-claude-rust/<version>` (19.6); streaming (chunks arrive before
 the upstream finishes); `/v1/models` handling for 200 and 401, the calibration file, and the
 catalog cache (written, left alone, read back as the Jev menu, rejected when damaged or from
 another upstream, replaced by the live catalog); client
@@ -1367,7 +1367,7 @@ normative.
    `-Infinity`.
 6. The original Node implementation's SDK also sent `X-TypeSafe-SDK`, `X-TypeSafe-Runtime`, and
    `User-Agent: typesafe-sdk/0.6.0`; implementations send only the headers in 5.1, so the black-box
-   tests check `User-Agent` by pattern (`jev-router-rust/<version>`).
+   tests check `User-Agent` by pattern (`jev-claude-rust/<version>`).
 7. The status line prints a `-0` percentage (from a small negative `used_percentage`) as `0%`.
 8. In `agentView`, an agent entry's own `key` field overrides the map key (`{key, ...a}`).
 9. `compareVersions` uses `parseInt` semantics on each dotted part: trim `JSWS`, optional sign,

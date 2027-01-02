@@ -15,13 +15,13 @@
 //! cargo run --manifest-path rust/Cargo.toml --release --example calibrate -- --runs 2
 //! ```
 
-use jev_router::config::{MIN_CONFIDENCE, UNCERTAIN_DEFAULT, available_tiers};
-use jev_router::envx::{self, ProcessEnv};
-use jev_router::jsjson::{self, Object, Value};
-use jev_router::jsstr::JsStr;
-use jev_router::policy::decide;
-use jev_router::proxy::{claude_models, newest_per_tier};
-use jev_router::router::{RouteArgs, ask_jev};
+use jev_claude_core::config::{MIN_CONFIDENCE, UNCERTAIN_DEFAULT, available_tiers};
+use jev_claude_core::envx::{self, ProcessEnv};
+use jev_claude_core::jsjson::{self, Object, Value};
+use jev_claude_core::jsstr::JsStr;
+use jev_claude_core::policy::decide;
+use jev_claude_core::proxy::{claude_models, newest_per_tier};
+use jev_claude_core::router::{RouteArgs, ask_jev};
 use std::fmt::Write;
 use std::path::PathBuf;
 
@@ -65,12 +65,12 @@ fn head(prompt: &str) -> String {
 
 #[tokio::main]
 async fn main() {
-    jev_router::init();
-    jev_router::env::load_process_env();
+    jev_claude_core::init();
+    jev_claude_core::env::load_process_env();
     let key = envx::get("JEV_API_KEY").or_else(|| envx::get("TYPESAFE_API_KEY"));
     if key.is_none_or(|k| k.trim().is_empty()) {
         fail(
-            "no Jev API key. Set JEV_API_KEY (or TYPESAFE_API_KEY) in the environment or in ~/.jev-router.env; \
+            "no Jev API key. Set JEV_API_KEY (or TYPESAFE_API_KEY) in the environment or in ~/.jev-claude.env; \
              this asks the real Jev and spends its credit.",
         );
     }

@@ -118,11 +118,11 @@ mod tests {
     fn version_in_reads_only_a_string_version() {
         let s = Scratch::new("version");
         assert_eq!(version_in(&s.0), None, "no package.json");
-        for text in [r#"{"version":1}"#, "not json", "null", r#"{"name":"jev-router"}"#] {
+        for text in [r#"{"version":1}"#, "not json", "null", r#"{"name":"jev-claude"}"#] {
             std::fs::write(s.0.join("package.json"), text).unwrap();
             assert_eq!(version_in(&s.0), None, "{text}");
         }
-        std::fs::write(s.0.join("package.json"), r#"{"name":"jev-router","version":"1.2.3"}"#).unwrap();
+        std::fs::write(s.0.join("package.json"), r#"{"name":"jev-claude","version":"1.2.3"}"#).unwrap();
         assert_eq!(version_in(&s.0).as_deref(), Some("1.2.3"));
     }
 }

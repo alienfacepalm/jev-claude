@@ -425,9 +425,9 @@ fn git_bash_home(ctx: &mut Ctx, e: &Installer) -> Result<(), String> {
     let suffix = run
         .output
         .lines()
-        .any(|l| l.contains("Using the Jev key already in") && l.trim_end().ends_with("/home/.jev-router.env"));
+        .any(|l| l.contains("Using the Jev key already in") && l.trim_end().ends_with("/home/.jev-claude.env"));
     ctx.on(&run, suffix, "and reads the settings from the USERPROFILE folder");
-    ctx.on(&run, !other.join(".jev-router.env").exists(), "and writes none in HOME");
+    ctx.on(&run, !other.join(".jev-claude.env").exists(), "and writes none in HOME");
     Ok(())
 }
 

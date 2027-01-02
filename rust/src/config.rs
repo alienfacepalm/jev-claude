@@ -45,7 +45,9 @@ pub const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
 pub const TIER_NAMES: [&str; 4] = ["haiku", "sonnet", "opus", "fable"];
 
 /// Sentinel model id offered as an extra row in Claude Code's /model picker.
-pub const AUTO_MODEL: &str = "jev-router";
+pub const AUTO_MODEL: &str = "jev-claude";
+/// The sentinel an earlier release used; a session or settings file that still names it is routed.
+pub const LEGACY_AUTO_MODEL: &str = "jev-router";
 
 /// Below this Jev confidence the router does not trust Jev's choice.
 pub const MIN_CONFIDENCE: f64 = 0.6;
@@ -85,7 +87,12 @@ pub fn id_of(name: &str) -> Option<&'static str> {
 
 /// Whether a request should be routed.
 pub fn is_auto(model: &Value) -> bool {
-    model.is_str(AUTO_MODEL)
+    model.is_str(AUTO_MODEL) || model.is_str(LEGACY_AUTO_MODEL)
+}
+
+/// Whether `id` is the sentinel model, under its current or its earlier name.
+pub fn is_auto_id(id: &str) -> bool {
+    id == AUTO_MODEL || id == LEGACY_AUTO_MODEL
 }
 
 /// Tier name for a model string, or None (non-strings have none).

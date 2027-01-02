@@ -31,7 +31,7 @@ fn programs_in(base: &Path, name: &str, release: bool) -> PathBuf {
         std::fs::write(skill.join("SKILL.md"), "---\nname: jev-calibrate\n---\n").unwrap();
         std::fs::write(dir.join("package.json"), "{\"name\":\"jev-router\",\"version\":\"9.8.7\"}\n").unwrap();
     }
-    assert_eq!(jev_router::repo::find_root_from(&bin).is_some(), release, "{}", dir.display());
+    assert_eq!(jev_claude_core::repo::find_root_from(&bin).is_some(), release, "{}", dir.display());
     dir
 }
 
@@ -62,7 +62,7 @@ fn jev_update_check_does_nothing_without_a_root() {
     let out = run(&dir, "jev-update-check", &home).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
     assert!(out.stdout.is_empty() && out.stderr.is_empty());
-    assert!(!home.join(".jev-router").exists(), "no update.json is written");
+    assert!(!home.join(".jev-claude").exists(), "no update.json is written");
 }
 
 /// jev-update-check in a release folder records that there is no update
@@ -74,11 +74,11 @@ fn jev_update_check_in_a_release_folder_reports_no_update() {
     std::fs::create_dir(&home).unwrap();
     let out = run(&dir, "jev-update-check", &home).output().unwrap();
     assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
-    let state = std::fs::read(home.join(".jev-router").join("update.json")).expect("update.json is written");
-    let state = jev_router::jsjson::parse_bytes(&state).unwrap();
-    assert_eq!(state.get("available"), &jev_router::jsjson::Value::Bool(false));
+    let state = std::fs::read(home.join(".jev-claude").join("update.json")).expect("update.json is written");
+    let state = jev_claude_core::jsjson::parse_bytes(&state).unwrap();
+    assert_eq!(state.get("available"), &jev_claude_core::jsjson::Value::Bool(false));
     let at = state.get("checkedAt").as_str().expect("checkedAt").to_string_lossy();
-    assert!(jev_router::timefmt::parse_iso(&at).is_some() && at.len() == 24 && at.ends_with('Z'), "{at}");
+    assert!(jev_claude_core::timefmt::parse_iso(&at).is_some() && at.len() == 24 && at.ends_with('Z'), "{at}");
 }
 
 /// An empty JEV_ROOT falls back to the folder the program is in

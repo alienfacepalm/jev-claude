@@ -43,10 +43,10 @@ on the code, or on a platform that has no release archive.
 | `jev-explain <session id>` | The explanation panel for `/jev-explain` | 13 |
 | `jev-legend` | The status line key for `/jev-legend` | 13 |
 | `jev-check` | The read-only setup report for `/jev-calibrate` | 13 |
-| `jev-update-check` | The update check. It writes `~/.jev-router/update.json`. The launcher does not start it yet (SPEC 1.2) | 14 |
+| `jev-update-check` | The update check. It writes `~/.jev-claude/update.json`. The launcher does not start it yet (SPEC 1.2) | 14 |
 | `jev-proxy-host` | Starts the proxy on its own, prints `PORT=<port>`, and runs until killed. The conformance tests use it | 16.3 |
 
-The crate is `jev-router`: edition 2024, minimum supported Rust 1.85 (MSRV), and version
+The crate is `jev-claude`: edition 2024, minimum supported Rust 1.85 (MSRV), and version
 `0.0.0`. The release version lives only in the root `package.json`, which the programs read at
 run time (SPEC 2.3).
 
@@ -90,7 +90,7 @@ run before anything is changed, and all the failures are listed together with ho
 | git | optional | only the status line's branch and worktree names use it. The installer offers `brew install git`, `apt-get install -y git`, `dnf`, `apk`, `pacman`, or `winget install --id Git.Git -e`; declining is fine |
 | Rust toolchain | never needed | printed as `info` if present; the installer never installs it |
 | Node.js | not used | printed as `info` if present; never required, never installed |
-| Install folder | required | the install folder must be missing, empty, or an earlier jev-claude install (its `package.json` names `jev-router` and its `bin` holds `jev-claude`). Any other folder is refused and never touched, in this first step, before anything is changed (and again just before the swap); set `JEV_INSTALL_DIR` to another folder |
+| Install folder | required | the install folder must be missing, empty, or an earlier jev-claude install (its `package.json` names `jev-claude` (or `jev-router` before the rename) and its `bin` holds `jev-claude`). Any other folder is refused and never touched, in this first step, before anything is changed (and again just before the swap); set `JEV_INSTALL_DIR` to another folder |
 | Old Node edition | `warn` only | a `jev-claude` on PATH that is a JavaScript file (`.mjs`, `.js`) or a `.cmd`, `.ps1` or `.bat` script, a pnpm shim naming a `.mjs` file, or `~/jev-claude/node/bin/jev-claude.mjs`; only reported, with how to remove it (see "The Node edition" below) |
 
 **Installing a prerequisite.** For every missing item the installer can fix, it shows the exact
@@ -113,7 +113,7 @@ there, so a failed unpack never leaves half an install, and a running `jev-claud
 swap is reported, with a request to close it and run the installer again. The earlier install is
 set aside, not deleted, until the new one's `jev-check` has run; if that fails, the earlier
 install is put back. Keys are then asked for, as the root README's
-[Install](../README.md#install) section describes, and saved to `~/.jev-router.env`, readable
+[Install](../README.md#install) section describes, and saved to `~/.jev-claude.env`, readable
 only by you. A key is never printed or logged, and the installer never asks for one in an agent
 or plugin session.
 
@@ -122,7 +122,7 @@ or plugin session.
 ```text
 bin/                          the seven programs
 .claude/skills/               /jev-calibrate, /jev-claude-calibrate, /jev-explain, /jev-legend
-package.json                  name jev-router and the release version, nothing else (SPEC 1.2, 2.3)
+package.json                  name jev-claude and the release version, nothing else (SPEC 1.2, 2.3)
 .env.example  LICENSE
 ```
 
@@ -174,10 +174,10 @@ relative or, in `install.sh`, start with `~`; they are made absolute before anyt
 **Updating and removing.** Run the installer again: it reports `updated 0.10.0 -> 0.11.0` or
 `reinstalled version 0.11.0`. To remove it, delete the install folder, the `jev-*` links in
 `~/.local/bin`, the marked line in your shell profile (if there is one), and the folder's entry in
-your user PATH. You can also delete the files the programs made: `~/.jev-router/` (first-run and
+your user PATH. You can also delete the files the programs made: `~/.jev-claude/` (first-run and
 update-check state), `~/.jev-claude.log` (written only with `JEV_DEBUG`) and the status folder
 (`JEV_STATUS_DIR`, by default `<temp>/jev-claude-<uid>`, or `<temp>\jev-claude` on Windows). Your
-settings in `~/.jev-router.env` are yours and stay, and so does Claude Code.
+settings in `~/.jev-claude.env` are yours and stay, and so does Claude Code.
 
 **The Node edition.** Up to v0.11.0 the installer's default was the Node edition, a git clone in
 `~/jev-claude` linked with `pnpm add --global`; `--rust` / `JEV_IMPL=rust` installed this edition
@@ -233,7 +233,7 @@ For people who want a standard Windows setup wizard, each release also has
 - **Update.** Install the newer MSI over it (double-click, or the `msiexec` line); the old version is
   replaced. A downgrade is refused.
 - **Remove.** Settings > Apps > jev-claude > Uninstall, or `msiexec /x jev-claude-windows-x64.msi /qn`.
-  It removes the files and the PATH entry. `~/.jev-router.env` and the other files listed in the
+  It removes the files and the PATH entry. `~/.jev-claude.env` and the other files listed in the
   README's [Removing](../README.md#removing) stay.
 - **Do not mix the two.** An install by `install.ps1` lives in `~\jev-claude-rust`, an MSI install in
   `%LocalAppData%\Programs\jev-claude`, and each puts its own `bin` on PATH. Having both means two
@@ -399,7 +399,7 @@ What it needs:
   the older npm package, the launcher finds npm's `claude.cmd` shim and runs the script behind it
   with `node`; the native build is a plain executable. (Started as an editor extension's process
   wrapper, it runs the extension's own Claude Code instead; see below.)
-- **A Jev API key** in `~/.jev-router.env` (see [Configuration](#configuration)). Without one,
+- **A Jev API key** in `~/.jev-claude.env` (see [Configuration](#configuration)). Without one,
   Claude Code starts without routing and the launcher says how to turn it on.
 - **The `jev-*` programs on `PATH`, for the slash commands.** `/jev-calibrate`, `/jev-explain` and
   `/jev-legend` are skills in `.claude/skills/` that run the native programs `jev-check`,
@@ -409,7 +409,7 @@ What it needs:
 
 On the first interactive run, the launcher offers to check your setup with `/jev-calibrate`.
 Then it starts the proxy on a loopback port and points Claude Code at it with
-`ANTHROPIC_BASE_URL`. It adds **Jev Router** to `/model`, installs its status line (unless you
+`ANTHROPIC_BASE_URL`. It adds **jev-claude router** to `/model`, installs its status line (unless you
 already have one or set `JEV_NO_STATUSLINE`), and waits for Claude Code to exit, then exits with
 Claude Code's exit code.
 
@@ -434,17 +434,17 @@ files:
 | Source | What it may set |
 | --- | --- |
 | The process environment | Anything |
-| `~/.jev-router.env` (and the older `~/.jev-claude.env`) | Anything; this is your own settings file |
+| `~/.jev-claude.env` (and the older `~/.jev-router.env`, still read) | Anything; this is your own settings file |
 | `.env` in the directory you start `jev-claude` from | Only `JEV_API_KEY`, `TYPESAFE_API_KEY`, `JEV_DEBUG`, `JEV_ALLOW_FABLE`, `JEV_NO_STATUSLINE`, `JEV_ICONS`, and the `JEV_*_EFFORT` / `JEV_*_FORCE_EFFORT` keys, so a cloned repository can never redirect your traffic |
 
 Start from the commented template:
 
 ```bash
-cp .env.example ~/.jev-router.env                      # Git Bash, macOS, Linux
+cp .env.example ~/.jev-claude.env                      # Git Bash, macOS, Linux
 ```
 
 ```powershell
-Copy-Item .env.example "$HOME\.jev-router.env"
+Copy-Item .env.example "$HOME\.jev-claude.env"
 ```
 
 Then paste your key after `JEV_API_KEY=`.
@@ -460,7 +460,7 @@ Then paste your key after `JEV_API_KEY=`.
 | `JEV_NO_STATUSLINE` | Leaves Claude Code's status line alone |
 | `JEV_ICONS` | `symbols` or `text` (also `ascii`) for the status line labels; the default is symbols, except in a plain Windows console |
 | `ANTHROPIC_BASE_URL` | When set before launch, the proxy forwards to it instead of `https://api.anthropic.com` |
-| `ANTHROPIC_MODEL` | Starts the session on that model instead of Jev Router |
+| `ANTHROPIC_MODEL` | Starts the session on that model instead of jev-claude router |
 | `TYPESAFE_BASE_URL`, `TYPESAFE_DEFAULT_MODEL` | Point the router at another Jev endpoint or model |
 | `JEV_ROOT` | The repository clone, for programs installed outside it |
 | `JEV_STATUS_DIR` | The status directory; the default is `<temp>/jev-claude-<uid>` on Unix (your numeric user id, so users who share `/tmp` do not lock each other out) and `<temp>\jev-claude` on Windows |
@@ -557,7 +557,7 @@ a one-line reason.
 ## Calibration examples
 
 Two Rust examples call the real Jev and need `JEV_API_KEY` (from the environment or
-`~/.jev-router.env`). They are developer tools and are not installed:
+`~/.jev-claude.env`). They are developer tools and are not installed:
 
 ```bash
 cargo run --manifest-path rust/Cargo.toml --release --example calibrate -- --runs 2
@@ -693,7 +693,7 @@ release with `SHA256SUMS`.
 | Symptom | Cause and fix |
 | --- | --- |
 | `[jev] Claude Code is not installed, or claude is not on your PATH` | Install Claude Code (https://code.claude.com/docs/en/setup), then check with `claude --version` |
-| `[jev] no JEV_API_KEY found - starting Claude Code without routing` | Put `JEV_API_KEY=...` in `~/.jev-router.env`. A project `.env` works too, but only in that directory |
+| `[jev] no JEV_API_KEY found - starting Claude Code without routing` | Put `JEV_API_KEY=...` in `~/.jev-claude.env`. A project `.env` works too, but only in that directory |
 | The status line shows nothing or a "not found" error | `jev-statusline` is not next to `jev-claude`. Keep the seven programs together, or reinstall them with `cargo install --path rust` |
 | The installer stops with `FAIL` lines | Each one has a fix listed under "To fix it"; apply them and run the installer again. Nothing was installed. A missing Claude Code is one of them: say yes when it offers to install it, or set `JEV_ASSUME_YES=1` |
 | The installer will not install a prerequisite | It has no terminal to ask on. Run it from a terminal, set `JEV_ASSUME_YES=1`, or run the command it printed yourself |
@@ -783,7 +783,7 @@ and 14) or limited to inputs that made the Node edition itself crash. This list 
 - Temporary files are named `<file>.<pid>.<seq>.tmp` (SPEC 3.10) because requests are served
   concurrently; the Node edition wrote `<file>.<pid>.tmp`, which was safe only because it was
   single-threaded.
-- The Jev request carries exactly the headers of SPEC 5.1 (`User-Agent: jev-router-rust/<version>`).
+- The Jev request carries exactly the headers of SPEC 5.1 (`User-Agent: jev-claude-rust/<version>`).
   The Node edition's SDK also sent `accept-encoding`, `accept-language`, `sec-fetch-mode`,
   `X-TypeSafe-SDK` and `X-TypeSafe-Runtime`, with the SDK's own `User-Agent` (SPEC 19.6).
 

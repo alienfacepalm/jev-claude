@@ -2,8 +2,8 @@
 //! directories, the golden-case tagged encoding, and loopback HTTP servers.
 #![allow(dead_code)]
 
-use jev_router::jsjson::{self, Object, Value};
-use jev_router::jsstr::JsStr;
+use jev_claude_core::jsjson::{self, Object, Value};
+use jev_claude_core::jsstr::JsStr;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -102,7 +102,7 @@ pub fn isolate_status() -> &'static Path {
         std::fs::create_dir_all(&dir).unwrap();
         dir
     });
-    jev_router::status::set_status_dir(dir.clone())
+    jev_claude_core::status::set_status_dir(dir.clone())
 }
 
 /// Parses JSON text written by these tests.
@@ -266,7 +266,7 @@ pub fn obj(v: &Value) -> Object {
 
 use http_body_util::BodyExt;
 use hyper::body::Bytes;
-use jev_router::http::{ChannelBody, ProxyBody, ReqBody, Url, connect};
+use jev_claude_core::http::{ChannelBody, ProxyBody, ReqBody, Url, connect};
 use std::sync::{Arc, Mutex};
 
 /// What a fake upstream saw for one request.
@@ -347,7 +347,7 @@ pub async fn serve(handler: Handler) -> (String, Arc<Mutex<Vec<Seen>>>) {
 }
 
 /// A streamed reply body and the sender that feeds it.
-pub fn stream_reply() -> (tokio::sync::mpsc::Sender<Result<Bytes, jev_router::http::BoxError>>, ProxyBody) {
+pub fn stream_reply() -> (tokio::sync::mpsc::Sender<Result<Bytes, jev_claude_core::http::BoxError>>, ProxyBody) {
     let (tx, body) = ChannelBody::new(4);
     (tx, ProxyBody::Stream(body))
 }
@@ -400,7 +400,7 @@ pub async fn post_json(port: u16, path: &str, body: &Value) -> Got {
 }
 
 /// A route that answers with a fixed choice and confidence.
-pub fn answer(choice: &str, confidence: f64) -> jev_router::proxy::RouteFn {
+pub fn answer(choice: &str, confidence: f64) -> jev_claude_core::proxy::RouteFn {
     let choice = choice.to_string();
     Arc::new(move |_args| {
         let choice = choice.clone();
@@ -429,7 +429,7 @@ pub const FAKE_CLAUDE: &str = r#"process.stdout.write(JSON.stringify({
 /// straight to stderr, past the test harness's capture.
 pub fn have_node(test: &str) -> bool {
     use std::io::Write;
-    if jev_router::launch::resolve_command("node", None, None, cfg!(windows)).is_some() {
+    if jev_claude_core::launch::resolve_command("node", None, None, cfg!(windows)).is_some() {
         return true;
     }
     // CI sets JEV_REQUIRE_NODE=1 where `node` is installed on purpose: a missing one is then a failure,

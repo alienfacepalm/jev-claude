@@ -7,8 +7,8 @@
 mod common;
 
 use common::*;
-use jev_router::jsjson::{self, Value};
-use jev_router::settings::{read_saved_model, restore_saved_model};
+use jev_claude_core::jsjson::{self, Value};
+use jev_claude_core::settings::{read_saved_model, restore_saved_model};
 use std::path::Path;
 
 fn file_with(settings: &str) -> TempFile {

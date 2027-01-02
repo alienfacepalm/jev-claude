@@ -4,9 +4,9 @@
 // edition's suite, tag v0.11.0); Markdown backticks would change them.
 #![allow(clippy::doc_markdown)]
 
-use jev_router::envx::map;
-use jev_router::icons::icons_for;
-use jev_router::legend::format_legend;
+use jev_claude_core::envx::map;
+use jev_claude_core::icons::icons_for;
+use jev_claude_core::legend::format_legend;
 use regex::Regex;
 
 /// "the key explains every mark the status line draws, in the set it is drawing"

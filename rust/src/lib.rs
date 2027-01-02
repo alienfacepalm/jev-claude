@@ -41,5 +41,6 @@ pub fn init() {
     let _ = *log::INTERACTIVE;
     let _ = &*settings::USER_SETTINGS;
     let _ = &*firstrun::FIRST_RUN_FILE;
+    let _ = &*firstrun::LEGACY_FIRST_RUN_FILE;
     let _ = &*update::UPDATE_FILE;
 }
