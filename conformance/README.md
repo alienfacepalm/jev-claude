@@ -31,7 +31,7 @@ the network or the real home directory.
 | File | What it checks |
 | --- | --- |
 | `rust/tests/conformance_routing.rs` | Routed, user-picked, auxiliary, continuation, sub-agent, off-menu, Jev-down, token-count and malformed turns: the Jev request, the forwarded request and headers, the status file, and the status line |
-| `rust/tests/conformance_models.rs` | `GET /v1/models`: relayed for 200, 401 and broken catalogs, the account catalog as the Jev menu, and `calibration.json` |
+| `rust/tests/conformance_models.rs` | `GET /v1/models`: relayed for 200, 401 and broken catalogs, the account catalog as the Jev menu, `calibration.json`, and `catalog-cache.json` (written only by an answer with a Claude model, read back as the Jev menu, rejected when damaged or from another upstream, replaced by the live catalog) |
 | `rust/tests/conformance_transport.rs` | Streaming chunk by chunk, client and upstream aborts, the 502 path, `HEAD`, redirects, compressed bodies, an upstream base path |
 | `rust/tests/conformance_expectations.rs` | No program: `fixtures/harness-expectations.json` against the golden cases (below) |
 | `rust/tests/conformance/` | Shared machinery: the fake servers, the client, the expectation lookups, and the harness's own JSON, SHA-256 and HTTP code, so it shares nothing with the crate it tests |

@@ -296,6 +296,33 @@ pub fn write_calibration(newer: &[JsStr], models: &[JsStr], file: &Path) {
     let _ = write_private(file, &jsjson::to_bytes(&Value::Object(o)));
 }
 
+/// `CATALOG_CACHE_FILE`: the newest Claude model per tier from the live catalog, so a later run can
+/// route to them before its own catalog has loaded (SPEC 8.3).
+pub fn catalog_cache_file() -> PathBuf {
+    status_dir().join("catalog-cache.json")
+}
+
+/// Records the catalog entries of the newest model per tier, for the upstream they came from.
+pub fn write_catalog_cache(upstream: &str, models: &[Value], file: &Path) {
+    let _guard = LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    let mut o = Object::new();
+    o.insert("upstream", Value::String(upstream.into()));
+    o.insert("models", Value::Array(models.to_vec()));
+    o.insert("at", Value::Number(now_ms()));
+    let _ = write_private(file, &jsjson::to_bytes(&Value::Object(o)));
+}
+
+/// The `models` array of the catalog cache when it was written for `upstream`; none when the file
+/// is missing, damaged, or from another upstream. The entries are as stored, unchecked.
+pub fn read_catalog_cache(file: &Path, upstream: &str) -> Vec<Value> {
+    let Ok(bytes) = std::fs::read(file) else { return vec![] };
+    let Ok(v) = jsjson::parse_bytes(&bytes) else { return vec![] };
+    if v.is_nullish() || v.get("upstream").as_str().is_none_or(|u| u.as_bytes() != upstream.as_bytes()) {
+        return vec![];
+    }
+    v.get("models").as_array().cloned().unwrap_or_default()
+}
+
 /// What the last model list said.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Calibration {

@@ -344,6 +344,17 @@ pub fn read_json_file(path: &Path) -> Option<Json> {
 /// Starts the proxy under test with the environment SPEC 16.3 lists and returns once it has
 /// printed its port.
 pub fn start_proxy(ctx: &Ctx, jev_url: &str, upstream_url: &str, extra: &[(&str, &str)]) -> Proxy {
+    start_proxy_with(ctx, jev_url, upstream_url, extra, &[])
+}
+
+/// [`start_proxy`], with `files` (name, text) already in the status directory when the proxy starts.
+pub fn start_proxy_with(
+    ctx: &Ctx,
+    jev_url: &str,
+    upstream_url: &str,
+    extra: &[(&str, &str)],
+    files: &[(&str, &str)],
+) -> Proxy {
     let base = std::env::temp_dir().join(format!(
         "jev-harness-{}-{}-{}",
         std::process::id(),
@@ -353,6 +364,12 @@ pub fn start_proxy(ctx: &Ctx, jev_url: &str, upstream_url: &str, extra: &[(&str,
     let (status, home, temp, cwd) = (base.join("status"), base.join("home"), base.join("temp"), base.join("cwd"));
     for dir in [&home, &temp, &cwd] {
         std::fs::create_dir_all(dir).unwrap();
+    }
+    if !files.is_empty() {
+        std::fs::create_dir_all(&status).unwrap();
+        for (name, text) in files {
+            std::fs::write(status.join(name), text).unwrap();
+        }
     }
     let path = |p: &Path| p.to_string_lossy().into_owned();
     let mut vars: Vec<(String, String)> = vec![
@@ -431,7 +448,13 @@ pub struct Opts {
     pub answer: Option<Answer>,
     pub upstream: Option<Handler>,
     pub env: Vec<(&'static str, &'static str)>,
+    /// Files (name, text) in the status directory before the proxy starts, with
+    /// [`UPSTREAM_PLACEHOLDER`] standing for the fake upstream's URL.
+    pub status_files: Vec<(&'static str, &'static str)>,
 }
+
+/// Stands for the fake upstream's URL in [`Opts::status_files`], which is not known until it starts.
+pub const UPSTREAM_PLACEHOLDER: &str = "@@UPSTREAM@@";
 
 /// One fake Jev, one fake upstream, and the proxy between them, all closed when dropped.
 pub struct Setup {
@@ -443,7 +466,13 @@ pub struct Setup {
 pub fn setup(ctx: &Ctx, opts: Opts) -> Setup {
     let jev = Jev::start(opts.answer.unwrap_or_else(default_answer));
     let upstream = fake_upstream(opts.upstream);
-    let proxy = start_proxy(ctx, &jev.url(), &upstream.url, &opts.env);
+    let files: Vec<(&str, String)> = opts
+        .status_files
+        .iter()
+        .map(|(name, text)| (*name, text.replace(UPSTREAM_PLACEHOLDER, &upstream.url)))
+        .collect();
+    let files: Vec<(&str, &str)> = files.iter().map(|(name, text)| (*name, text.as_str())).collect();
+    let proxy = start_proxy_with(ctx, &jev.url(), &upstream.url, &opts.env, &files);
     Setup { jev, upstream, proxy }
 }
 

@@ -493,9 +493,17 @@ struct Shared {
     convos: Vec<(JsStr, StateRef)>,
     mains: Mains,
     catalog: Vec<(JsStr, Value)>,
+    /// Models from the catalog cache (SPEC 8.3): stand in for the catalog until a live one holds a
+    /// Claude model, then are ignored.
+    seed: Vec<Value>,
 }
 
 impl Shared {
+    /// The catalog routing works from: the live one, else the cached one.
+    fn routing_catalog(&self) -> Vec<Value> {
+        if self.catalog.is_empty() { self.seed.clone() } else { self.catalog_values() }
+    }
+
     fn state_for(&mut self, key: &JsStr, fallback: Option<&JsStr>) -> StateRef {
         let take = |convos: &mut Vec<(JsStr, StateRef)>, k: &JsStr| {
             convos.iter().position(|(c, _)| c == k).map(|i| convos.remove(i).1)
@@ -523,7 +531,50 @@ struct Ctx {
     upstream: String,
     route: RouteFn,
     calibration_file: PathBuf,
+    /// Where the catalog cache lives; None when it is not in use (injected routes, tests).
+    catalog_cache: Option<PathBuf>,
     shared: Mutex<Shared>,
+    /// Taken for the whole of a `/v1/models` answer, so concurrent answers update the catalog and
+    /// write the calibration file and catalog cache one after another, never interleaved.
+    catalog_writes: tokio::sync::Mutex<()>,
+}
+
+/// The fields of a catalog entry that the catalog cache keeps (SPEC 8.3): those `claudeModels`
+/// reads.
+const CACHED_FIELDS: [&str; 4] = ["id", "display_name", "created_at", "max_input_tokens"];
+
+/// A catalog entry as the catalog cache stores it: only [`CACHED_FIELDS`], the ones present.
+fn cache_entry(entry: &Value) -> Value {
+    let mut o = Object::new();
+    for field in CACHED_FIELDS {
+        let v = entry.get(field);
+        if !matches!(v, Value::Undefined) {
+            o.insert(field, v.clone());
+        }
+    }
+    Value::Object(o)
+}
+
+/// A catalog cache entry made safe to route with (SPEC 8.3): kept only when it is an object whose
+/// `id` is a string containing `claude-` with a tier, and holding only the fields of the types
+/// `claudeModels` expects, so a damaged file cannot break routing. A missing or empty
+/// `display_name` becomes the id, so Jev never sees a model with no name.
+fn seed_entry(entry: &Value) -> Option<Value> {
+    let id = entry.get("id").as_str()?;
+    if !id.to_string().contains("claude-") || tier_of_str(id.as_bytes()).is_none() {
+        return None;
+    }
+    let mut o = Object::new();
+    o.insert("id", Value::String(id.clone()));
+    let name = entry.get("display_name").as_str().filter(|s| !s.is_empty()).unwrap_or(id);
+    o.insert("display_name", Value::String(name.clone()));
+    if let Value::String(s) = entry.get("created_at") {
+        o.insert("created_at", Value::String(s.clone()));
+    }
+    if let Value::Number(n) = entry.get("max_input_tokens") {
+        o.insert("max_input_tokens", Value::Number(*n));
+    }
+    Some(Value::Object(o))
 }
 
 /// A running proxy.
@@ -566,11 +617,21 @@ pub async fn start_proxy(opts: ProxyOptions) -> std::io::Result<ProxyHandle> {
             format!("invalid upstream URL (ANTHROPIC_BASE_URL): {upstream}"),
         ));
     }
+    let catalog_cache = is_real.then(status::catalog_cache_file);
+    let seed: Vec<Value> = catalog_cache
+        .as_deref()
+        .map(|file| status::read_catalog_cache(file, &upstream))
+        .unwrap_or_default()
+        .iter()
+        .filter_map(seed_entry)
+        .collect();
     let ctx = Arc::new(Ctx {
         upstream,
         route: opts.route.unwrap_or_else(real_route),
         calibration_file: opts.calibration_file.unwrap_or_else(status::calibration_file),
-        shared: Mutex::new(Shared::default()),
+        catalog_cache,
+        shared: Mutex::new(Shared { seed, ..Shared::default() }),
+        catalog_writes: tokio::sync::Mutex::new(()),
     });
     if is_real {
         prewarm();
@@ -827,10 +888,10 @@ async fn process_inner(
     let explaining = prompt.as_ref().is_some_and(|p| p.contains("<jev-explain>"));
     let mut fresh: Option<Object> = None;
     if let Some(prompt) = prompt.as_ref().filter(|_| !explaining) {
-        let catalog = ctx.shared.lock().unwrap().catalog_values();
+        let catalog = ctx.shared.lock().unwrap().routing_catalog();
         let available = available_tiers(&ProcessEnv);
         let all = claude_models(&catalog)?;
-        let filtered: Vec<Model> = all.into_iter().filter(|m| available.contains(&m.tier.as_str())).collect();
+        let filtered: Vec<Model> = all.iter().filter(|m| available.contains(&m.tier.as_str())).cloned().collect();
         let models = newest_per_tier(&filtered);
         let mut avail: Vec<&str> = Vec::new();
         for m in &models {
@@ -838,7 +899,10 @@ async fn process_inner(
                 avail.push(m.tier.as_str());
             }
         }
-        let current_model = state_model.clone().unwrap_or_else(|| model_for_tier(&models, &current));
+        // A model the catalog no longer offers (one from the catalog cache that the live catalog
+        // lacks) is not kept: the tier's model on the menu replaces it (7.3 step 3).
+        let offered = state_model.clone().filter(|id| all.iter().any(|m| m.id == *id));
+        let current_model = offered.unwrap_or_else(|| model_for_tier(&models, &current));
         let messages = jsjson::stringify(body.get("messages")).map_or(0, |s| utf16_len_bytes(s.as_bytes()));
         let context_tokens = math_round(messages as f64 / 4.0);
         let args = RouteArgs {
@@ -1052,19 +1116,25 @@ async fn forward(ctx: &Ctx, parts: &hyper::http::request::Parts, target: &str, o
     res.body(ProxyBody::Stream(body)).unwrap()
 }
 
-/// `/v1/models`: fills the catalog and writes the calibration file (7.2 step 5).
+/// `/v1/models`: fills the catalog and writes the calibration file and the catalog cache (7.2 step
+/// 5).
 async fn read_catalog(ctx: &Ctx, data: &[u8]) {
-    let result = (|| -> Result<(Vec<JsStr>, Vec<JsStr>), String> {
+    /// `newer` and `models` for the calibration file, and the entries to cache, if any.
+    type Read = (Vec<JsStr>, Vec<JsStr>, Option<Vec<Value>>);
+    let _writes = ctx.catalog_writes.lock().await;
+    let result = (|| -> Result<Read, String> {
         let parsed = jsjson::parse_bytes(data)?;
         if parsed.is_nullish() {
             return Err("Cannot read properties of null (reading 'data')".into());
         }
         let entries = iterate(parsed.get("data")).map_err(|_| "data is not iterable".to_string())?;
+        let mut held = false;
         let catalog = {
             let mut shared = ctx.shared.lock().unwrap();
             for model in entries {
                 let id = model.get("id");
                 if let Some(id) = id.as_str().filter(|id| tier_of_str(id.as_bytes()).is_some()) {
+                    held = true;
                     let id = id.clone();
                     match shared.catalog.iter_mut().find(|(k, _)| *k == id) {
                         Some(slot) => slot.1 = model.clone(),
@@ -1076,13 +1146,28 @@ async fn read_catalog(ctx: &Ctx, data: &[u8]) {
         };
         let newer = newer_than_calibrated(&catalog)?;
         let models: Vec<JsStr> = newest_per_tier(&claude_models(&catalog)?).into_iter().map(|m| m.id).collect();
-        Ok((newer, models))
+        // Only an answer that held a Claude model rewrites the cache (8.3), with the live catalog's
+        // entries for the models just computed.
+        let cached = held.then(|| {
+            models
+                .iter()
+                .filter_map(|id| catalog.iter().find(|e| e.get("id").as_str() == Some(id)))
+                .map(cache_entry)
+                .collect()
+        });
+        Ok((newer, models, cached))
     })();
     match result {
-        Ok((newer, models)) => {
+        Ok((newer, models, cached)) => {
             let file = ctx.calibration_file.clone();
             if let Err(e) = blocking(move || write_calibration(&newer, &models, &file)).await {
                 debug(|| format!("could not write the calibration file: {e}"));
+            }
+            if let (Some(file), Some(cached)) = (ctx.catalog_cache.clone(), cached) {
+                let upstream = ctx.upstream.clone();
+                if let Err(e) = blocking(move || status::write_catalog_cache(&upstream, &cached, &file)).await {
+                    debug(|| format!("could not write the catalog cache: {e}"));
+                }
             }
         }
         Err(e) => debug(|| format!("could not read Claude model catalog: {e}")),

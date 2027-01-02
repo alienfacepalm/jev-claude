@@ -336,7 +336,10 @@ results:
   and around `writeCalibration`, so concurrent sub-agent decisions never lose an `agents` entry.
 - Temporary files are named `<file>.<pid>.<seq>.tmp` with a per-process counter, so concurrent
   writers never share one.
-- The proxy's `convos`, `mains`, and `catalog` sit under one lock. Hold it for `agentOf`,
+- Each `/v1/models` answer (7.2 step 5) holds a per-proxy async lock from updating `catalog`
+  until its calibration file and catalog cache (8.3) are written, so two answers never write
+  out of order.
+- The proxy's `convos`, `mains`, `catalog` and `seed` (7.4) sit under one lock. Hold it for `agentOf`,
   `stateFor`, and reading `state.tier`/`state.model`; release it while awaiting the router; take it
   again to write `tier`/`model` **into the same state object obtained before** (no second lookup,
   even if the entry was evicted meanwhile), exactly as a single-threaded program mutates the object it holds.
@@ -530,7 +533,8 @@ free-form) and return null.
 
 - Listens on `127.0.0.1`, port 0; `startProxy` returns the port and a close function.
 - Options: `upstreamURL` (default `https://api.anthropic.com`), `route` (default the real
-  router; tests inject a fake), `calibrationFile` (default 8.3).
+  router; tests inject a fake), `calibrationFile` (default 8.3). With the real router, start reads
+  the catalog cache (8.3) into `seed` (7.4); an injected `route` never reads or writes it.
 - `upstreamURL` must be an absolute `http:` or `https:` URL. Anything else (`localhost:4000`,
   `api.anthropic.com`) makes start reject before listening, with the message `invalid upstream URL
   (ANTHROPIC_BASE_URL): <value>` (the value as given). The launcher and `jev-proxy-host` print
@@ -561,8 +565,11 @@ free-form) and return null.
    written) and for each entry whose `id` has a tier set `catalog[id] = entry`; then write the calibration file (8.3) with
    `newer = newerThanCalibrated(catalog)` and `models = ids of newestPerTier(claudeModels(catalog))`
    (so an error body with an empty catalog records the four static ids). A body that does not
-   parse is debug-logged and the calibration file is not written. Then reply with the upstream
-   status and headers minus `content-length`, and the buffered body.
+   parse is debug-logged and the calibration file is not written. When **this answer** held at
+   least one entry whose `id` has a tier (whatever its status), also write the catalog cache (8.3)
+   with the catalog entries of the same `models`; an answer with none (an error body, an empty or
+   non-Claude list) leaves the cache as it was. Then reply with the upstream status and headers
+   minus `content-length`, and the buffered body.
 6. Otherwise stream the response through: status and headers as received, body forwarded
    chunk-by-chunk as it arrives, never buffered whole (server-sent events must reach the client
    live). Under `JEV_DEBUG`, log `<status> served by <model>` for the first chunk matching
@@ -587,10 +594,15 @@ free-form) and return null.
    2. `current = state.tier ?? "sonnet"`; `prompt = newTurnPrompt(body)`;
       `explaining = prompt` contains `<jev-explain>`.
    3. If `prompt` is non-null and not `explaining`:
-      - `models = newestPerTier(claudeModels(catalog values in insertion order) filtered to
-        availableTiers())`; `available` = distinct tiers of `models`, first-seen order.
-      - `currentModel = state.model ?? modelForTier(models, current)`; `modelForTier(models, t)`
-        is the id of the first model of tier `t`, else `idOf(t)`.
+      - `all = claudeModels(routing catalog)`, where the routing catalog is `catalog` values in
+        insertion order, or `seed` (7.4) while `catalog` is empty;
+        `models = newestPerTier(all filtered to availableTiers())`; `available` = distinct tiers
+        of `models`, first-seen order.
+      - `currentModel = state.model` when some model in `all` has that id, else
+        `modelForTier(models, current)`; `modelForTier(models, t)` is the id of the first model of
+        tier `t`, else `idOf(t)`. (So a conversation routed to a cached model that the live
+        catalog lacks moves to its tier's model at its next routed turn; tool continuations before
+        that turn still carry the old id, by step 4.)
       - `contextTokens = MathRound(utf16Length(stringify(body.messages)) / 4)` (3.2, 3.3, 3.7).
         (`messages` is necessarily an array here: `newTurnPrompt` returned a prompt, and it throws,
         taking the error path, when `messages` is a non-iterable non-array value such as an object
@@ -629,6 +641,8 @@ guarding.
   inserting, when it already holds more than 50 entries, delete the oldest insertion.
 - `catalog`: model id -> model object, ids with a tier only, insertion order kept (a re-set id
   keeps its first position, like a JavaScript `Map`).
+- `seed`: the model objects read from the catalog cache at start (8.3), in file order; empty with
+  an injected `route`. Never changed after start; routing ignores it once `catalog` is non-empty.
 
 ### 7.5 Pure functions
 
@@ -764,7 +778,9 @@ Header names compare case-insensitively everywhere; values pass through unchange
   `writeStatus`, so an empty id writes nothing.
 - `pruneStale(maxAge = 7 days)`: delete every `*.json` in the directory except `settings.json`
   whose mtime is older than `maxAge` (this includes old session files, `calibration.json`,
-  `saved-model.json`, `dump.*.json`); errors are ignored.
+  `catalog-cache.json`, `saved-model.json`, `dump.*.json`); errors are ignored. A catalog cache
+  not rewritten for a week is deleted, and the next run starts from the tier table (4) until its
+  catalog loads.
 - `settings.json` is the launcher's `--settings` file (10.1).
 
 ### 8.2 Session status
@@ -801,12 +817,36 @@ Shape:
   null for null.
 - `readStatus(id)`: the parsed file, or null on any error.
 
-### 8.3 Calibration file
+### 8.3 Calibration file and catalog cache
 
 `<dir>/calibration.json`: `{"newer": [ids], "models": [ids], "at": ms}`, written with
 `writePrivate`, errors swallowed. `readCalibration` returns `{newer: [], models: [], at: null}`
 when missing or unreadable; `models` and `at` are trusted only when `models` is an array and `at` a
 number (else `[]` and null); `newer` is `[]` unless it is an array.
+
+`<dir>/catalog-cache.json`: `{"upstream": upstreamURL, "models": [entries], "at": ms}`, written with
+`writePrivate` (errors swallowed, under the status lock like `writeCalibration`) after every
+`/v1/models` answer that held a Claude model (7.2 step 5). `upstream` is the proxy's `upstreamURL`
+as given (7.1). `models` holds, for each id of `newestPerTier(claudeModels(catalog))` in that order,
+the live catalog's entry for it reduced to the keys `id`, `display_name`, `created_at` and
+`max_input_tokens` that it has, values as received. The cache is for the real router only (7.1).
+
+At start the proxy reads the file into `seed` (7.4). The file is used only when it parses to an
+object whose `upstream` is a string equal to `upstreamURL` and whose `models` is an array; anything
+else (missing, unparsable, another upstream, a non-array `models`) gives an empty `seed`, so one
+user's proxies for different upstreams never route to each other's models. Each element is then
+kept only when it is an object whose `id` is a string that contains `claude-` and has a tier, and is
+reduced to: `id`; `display_name`, the stored one when it is a non-empty string, else the id (so Jev
+is never offered a model with no name); `created_at` when it is a string; `max_input_tokens` when it
+is a number. Other elements are dropped; a file whose elements all drop gives an empty `seed`, and
+a file covering fewer tiers gives a menu of those tiers.
+
+Routing uses `seed` in place of `catalog` while `catalog` is empty (7.3 step 3), so a run routes to
+the newest models its last run saw before its own catalog loads; once a `/v1/models` answer has put
+a Claude model in `catalog`, `seed` is ignored for the life of the process (the catalog is never
+emptied), and a conversation on a seeded model the catalog lacks moves to its tier's model at its
+next routed turn. This is how the router follows new Claude models between releases: the tier
+table in 4 is only the last resort for a run with no usable cache whose catalog has not loaded.
 
 ### 8.4 Dump
 
@@ -1240,7 +1280,9 @@ amend an entry.
 The tests check, using the comparison rules of 7.7: forwarded bodies and headers for routed,
 passthrough, auxiliary, tool-continuation, and malformed requests; the Jev request, its
 `User-Agent` by the pattern `jev-router-rust/<version>` (19.6); streaming (chunks arrive before
-the upstream finishes); `/v1/models` handling for 200 and 401 and the calibration file; client
+the upstream finishes); `/v1/models` handling for 200 and 401, the calibration file, and the
+catalog cache (written, left alone, read back as the Jev menu, rejected when damaged or from
+another upstream, replaced by the live catalog); client
 abort reaching upstream; the 502 path; status files after each case; the status line's output for
 the same session. They are the acceptance test any implementation must pass. Every test has a
 60 s limit, and a request the program never answers fails after 20 s.
@@ -1295,7 +1337,8 @@ These look odd but are deliberate or load-bearing; every implementation keeps th
 - A main agent once marked manual keeps `agents[key].manual = true` after routing resumes, so the
   status line keeps showing `☞ manual` for it.
 - `/v1/messages/count_tokens` requests are processed like turns.
-- A `/v1/models` error response still rewrites `calibration.json` from the catalog it has.
+- A `/v1/models` error response still rewrites `calibration.json` from the catalog it has, but
+  leaves `catalog-cache.json` alone.
 - `JEV_STATUS_DIR` set only in an env file is ignored by the launcher's proxy but inherited by
   Claude Code and so by the status line.
 
