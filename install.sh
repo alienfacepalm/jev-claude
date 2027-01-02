@@ -1462,8 +1462,11 @@ install_programs
 # ~/.jev-router.env: the file is renamed, so the keys carry over.
 LEGACY_ENV_FILE="$(dirname "$ENV_FILE")/.jev-router.env"
 if [ ! -e "$ENV_FILE" ] && [ ! -L "$ENV_FILE" ] && { [ -e "$LEGACY_ENV_FILE" ] || [ -L "$LEGACY_ENV_FILE" ]; }; then
-  mv "$LEGACY_ENV_FILE" "$ENV_FILE" 2>/dev/null && say "Moved your settings from $LEGACY_ENV_FILE to $ENV_FILE" ||
+  if mv "$LEGACY_ENV_FILE" "$ENV_FILE" 2>/dev/null; then
+    say "Moved your settings from $LEGACY_ENV_FILE to $ENV_FILE"
+  else
     say "Could not move $LEGACY_ENV_FILE to $ENV_FILE; move it yourself. Until then the programs still read the old file."
+  fi
 fi
 if [ ! -f "$ENV_FILE" ]; then
   cp "$DIR/.env.example" "$ENV_FILE" 2>/dev/null || fail "Could not create $ENV_FILE. The programs are installed; copy $DIR/.env.example there yourself, then add your keys."

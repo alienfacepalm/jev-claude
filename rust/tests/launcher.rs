@@ -413,7 +413,7 @@ fn as_a_process_wrapper_the_launcher_runs_the_claude_code_it_is_given() {
     );
     let url = seen.base_url.as_deref().expect("ANTHROPIC_BASE_URL");
     assert!(url.starts_with("http://127.0.0.1:"), "{url}");
-    assert_eq!(seen.model.as_deref(), Some("jev-router"));
+    assert_eq!(seen.model.as_deref(), Some("jev-claude"));
     assert_eq!(seen.key, None, "the key is the launcher's alone");
 }
 
@@ -583,7 +583,7 @@ fn jev_no_statusline_writes_no_settings() {
     let (seen, base) = launch_in(&[], Stand::Native, &[("JEV_NO_STATUSLINE", "1")]);
     assert!(!seen.args.iter().any(|a| a == "--settings"), "{:?}", seen.args);
     assert!(!base.join("status").join("settings.json").exists());
-    assert_eq!(seen.model.as_deref(), Some("jev-router"), "routing is still on");
+    assert_eq!(seen.model.as_deref(), Some("jev-claude"), "routing is still on");
 }
 
 /// A prompt that starts with a subcommand's name is still a session
