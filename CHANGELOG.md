@@ -6,6 +6,21 @@ that ships adds its entry here, under the version it will be released as, in the
 Releases up to 0.13.0 are listed only on the
 [GitHub releases page](https://github.com/alienfacepalm/jev-claude/releases).
 
+## 0.16.0
+
+### Added
+
+- **`jev-claude` says when a newer release is out.** On an interactive start it prints
+  `[jev] Update available: X -> Y. Run `jev-claude --update`.`, from a background look at the
+  releases page made at most every six hours. A launch never waits for it. `JEV_NO_UPDATE_CHECK=1`
+  turns it off.
+- **`jev-claude --update`.** Runs the release installer over the current install, or fast-forwards
+  and builds a git clone. A Windows MSI install is pointed at the newer MSI instead.
+
+### Changed
+
+- `--update` as the first argument is now `jev-claude`'s own and is no longer passed to Claude Code.
+
 ## 0.14.0
 
 ### Added

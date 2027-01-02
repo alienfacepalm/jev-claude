@@ -38,7 +38,8 @@ at runtime; an out-of-date tuning only changes the fallback ids and the "new mod
   Never set `JEV_ASSUME_YES` yourself, never read `~/.jev-claude.env`, never ask for a key here.
 - If the installer cannot replace the install folder, because a running `jev-claude` (on Windows
   that includes this session when it was started by `jev-claude`) holds the programs open, do not
-  retry: tell the user to exit and run the same line in their own terminal.
+  retry: tell the user to exit and run `jev-claude --update` (releases before 0.16.0: the same
+  installer line) in their own terminal.
 - **The release is current but the account has a model newer than the tuning:** an install cannot
   fix that. In a clone of the repository (`Mode repository` in the report) offer
   `/jev-calibrate retune`, which edits `rust/src/config.rs`, measures, and works on a branch. In an

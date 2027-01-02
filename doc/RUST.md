@@ -43,7 +43,7 @@ on the code, or on a platform that has no release archive.
 | `jev-explain <session id>` | The explanation panel for `/jev-explain` | 13 |
 | `jev-legend` | The status line key for `/jev-legend` | 13 |
 | `jev-check` | The read-only setup report for `/jev-calibrate` | 13 |
-| `jev-update-check` | The update check. It writes `~/.jev-claude/update.json`. The launcher does not start it yet (SPEC 1.2) | 14 |
+| `jev-update-check` | The update check, which the launcher starts in the background. It writes `~/.jev-claude/update.json` | 14 |
 | `jev-proxy-host` | Starts the proxy on its own, prints `PORT=<port>`, and runs until killed. The conformance tests use it | 16.3 |
 
 The crate is `jev-claude`: edition 2024, minimum supported Rust 1.85 (MSRV), and version

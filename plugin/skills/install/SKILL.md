@@ -96,5 +96,5 @@ Say this, in your own words, and then stop:
 2. **Open a new terminal** if the installer said to (it adds a folder to the PATH the first time).
 3. **Exit this session and start `jev-claude`** from any project, instead of `claude`. Plain
    `claude` is unchanged and keeps working.
-4. **Updates.** Run the installer line again to update; it installs the latest release and keeps
-   the settings. Nothing updates by itself.
+4. **Updates.** `jev-claude` says when a newer release is out; `jev-claude --update` (or the
+   installer line again) installs it and keeps the settings. Nothing updates by itself.

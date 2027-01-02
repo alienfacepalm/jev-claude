@@ -90,10 +90,8 @@ underscore (`first-run` in 11 is `firstrun.rs`, `model-names` in 12.3 is `model_
   The installers treat a folder as an earlier install, which they may set aside and replace, only
   when its `package.json` has that name and its `bin/` holds `jev-claude` (or `jev-claude.exe`), so
   `cargo xtask package` must keep writing that name.
-- Auto-update wiring in the launcher. The update library exists (section 14) but the launcher does
-  not yet print the update notice or accept `--update` (`doc/UPDATES.md` describes the intended
-  behaviour). Implementations provide the update library and `jev-update-check` and must not add
-  launcher wiring that is not specified here.
+- Automatic updates. The launcher announces a newer release and applies it only when asked
+  (`--update`, 14.1).
 
 ---
 
@@ -904,13 +902,19 @@ In order:
 3. `args = argv[1:]`. `wrapped = wrappedClaude(args)` (10.4); when it is not null, remove the first
    element of `args`, and everything below sees `args` without it. `passthrough =
    isClaudeSubcommand(args)` (10.3), or, with `wrapped` not null, `!isStreamSession(args)` (10.4).
-   Unless `passthrough`, append `--add-dir <root>` (also omitted with no root, 2.4). `env =
+   When `wrapped` is null and the first element of `args` is exactly `--update`, run the update
+   (14.1) and exit with its code; nothing below happens. Unless `passthrough`, append `--add-dir <root>` (also omitted with no root, 2.4). `env =
    childEnv()`.
 4. `claude` is `wrapped` when it is not null; else resolve `claude` (10.2). If absent, print to
    stderr exactly:
    `[jev] Claude Code is not installed, or \`claude\` is not on your PATH.`,
    `[jev] jev-claude runs the real Claude Code CLI; install it first:`,
    `[jev]   https://code.claude.com/docs/en/setup` (one line each) and exit 1.
+   Then, when stdin and stdout are TTYs, there is a root, `wrapped` is null and not `passthrough`:
+   remove what earlier updates left (14.1) and, unless `JEV_NO_UPDATE_CHECK` is truthy, run
+   `launchCheck` (14): print its notice to stderr, and when a check is due start `jev-update-check`
+   (beside the running program) detached, with no standard streams, outside the terminal's process
+   group, and without the Jev key.
 5. First-run offer (11) when `shouldOffer({args: argv[1:], interactive: stdin and stdout are
    TTYs, offered: wasOffered(), shadowed: shadowsSkill(cwd, root)})`. The question is these two
    lines, the second ending in a space and no newline: `[jev] First run: check your jev-claude router
@@ -1178,8 +1182,39 @@ unparseable), `compareVersions`, `updateNotice` (exact wording), `installedVersi
   fast-forward changed, calls `install(root)`, the clone's build step, and reports `failed` with
   the reason `building the update exited with <code>` when it returns non-zero. With no `install`
   it counts as exit 0.
-- `jev-update-check`: `writeState(await checkForUpdate(<repo root>))`; with no root, exit 0
+- `jev-update-check`: `writeState(await checkInstall(<repo root>))`; with no root, exit 0
   without writing (2.4).
+- `checkInstall`: `checkForUpdate` when `<root>/.git` exists. Otherwise `HEAD <releases>/latest`,
+  where `<releases>` is `JEV_RELEASE_URL` (trailing `/` removed) when truthy, else
+  `https://github.com/alienfacepalm/jev-claude/releases`. The latest version is the text after
+  `/tag/` in a redirect's `Location`, accepted only as `[v]N.N.N` with an optional `-suffix` of
+  ASCII letters, digits and dots (it is printed to a terminal). The state is `{checkedAt,
+  available, latest}`, `available` meaning newer than the installed version. When nothing could be
+  read, the previous `available` and `latest` are kept, or the state is `{checkedAt,
+  available: false}`. The request is bounded by 20 s.
+- `launchCheck(root, file, now)`: the notice is `updateNotice(readState(file),
+  installedVersion(root))`; a check is due by `isCheckDue`. A due check is stamped into the file
+  at once (`checkedAt` replaced, other fields kept), so that further starts do not start another.
+
+### 14.1 `--update`
+
+Exit 0 when the install is up to date afterwards, else 1. With no root, say so and exit 1. First
+remove the sibling folders of the root named `<root name>.running.<digits>`.
+
+- **`<root>/.git` exists:** `applyUpdate(root, {install})` with `install` =
+  `cargo build --release --locked` in `rust/`; print one line for its result.
+- **The root is the folder in `HKCU\Software\alienfacepalm\jev-claude`, `InstallFolder`**
+  (Windows, the MSI): print the newer MSI's address and exit 1.
+- **Otherwise:** unless `JEV_VERSION` is truthy, read the latest release as above; when it is not
+  newer than the installed version, say so and exit 0. Then run this platform's installer script
+  with `JEV_INSTALL_DIR=<root>`, inheriting stdio. The script is
+  `https://raw.githubusercontent.com/alienfacepalm/jev-claude/master/install.{ps1,sh}`
+  (`JEV_INSTALLER_URL` replaces the address, for tests), run by Windows PowerShell on Windows and
+  by `bash` elsewhere, fetched whole before it runs; the address is passed as data, never spliced
+  into script text.
+
+On Windows, before the installer or the build, the running program (when inside the root) is moved
+to `<root>.running.<pid>` and copied back, so that no file in the root is a running image.
 
 ---
 

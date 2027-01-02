@@ -193,7 +193,17 @@ says why. There is no automatic source build: build the programs yourself, as
 
 ### Updating
 
-Run the same line again. It downloads the latest release, checks it, replaces the install, and
+When a newer release is out, `jev-claude` says so as it starts
+(`[jev] Update available: 0.15.1 -> 0.16.0. Run `jev-claude --update`.`). It looks in the
+background at most every six hours, so a launch never waits for the network, and it never updates
+by itself. `JEV_NO_UPDATE_CHECK=1` turns the notice and the check off.
+
+```bash
+jev-claude --update
+```
+
+That runs the release installer over this install, after checking that there is something newer.
+Close other `jev-claude` sessions first. Running the installer line again does the same: it downloads the latest release, checks it, replaces the install, and
 says which version it replaced (`updated 0.10.0 -> 0.11.0`, or `reinstalled version 0.11.0`). Your
 settings in `~/.jev-claude.env` stay. (An install made with the Windows MSI is updated by running the
 newer MSI instead; see [doc/RUST.md](doc/RUST.md#the-windows-installer-msi).)
@@ -579,6 +589,7 @@ in your shell's environment.
 | `JEV_SONNET_EFFORT`, `JEV_OPUS_EFFORT`, `JEV_FABLE_EFFORT` | Effort (`low`, `medium`, `high`, `xhigh`, `max`) for requests that name none. Defaults: Sonnet `high`, Opus `medium`, Fable `high`. Claude Code normally sends its own. |
 | `JEV_FORCE_EFFORT`, `JEV_SONNET_FORCE_EFFORT`, `JEV_OPUS_FORCE_EFFORT`, `JEV_FABLE_FORCE_EFFORT` | Effort (`low`, `medium`, `high`, `xhigh`, `max`) that replaces the one Claude Code sends. `JEV_FORCE_EFFORT` applies to every tier that takes an effort; a tier's own setting wins over it. Unset by default. Haiku takes no effort, so it is never forced. |
 | `JEV_NO_STATUSLINE` | Turns off Jev's status line. |
+| `JEV_NO_UPDATE_CHECK` | Turns off the launch-time update notice and its background check. Shell or `~/.jev-claude.env` only. |
 | `JEV_ICONS` | `symbols` or `text`: the status line's labels. Symbols by default; on Windows, words in the legacy console, which cannot draw them. |
 | `JEV_DEBUG` | Logs routing decisions to `~/.jev-claude.log`. |
 | `JEV_DUMP` | Saves whole request bodies for debugging. `1` writes them, owner-only, to the status directory; any other value is a path prefix. Shell or `~/.jev-claude.env` only; not read from a project's `.env`. |

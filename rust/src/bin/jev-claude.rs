@@ -15,9 +15,10 @@ use jev_claude_core::osdirs::home_dir;
 use jev_claude_core::proxy::{ProxyHandle, ProxyOptions, start_proxy};
 use jev_claude_core::settings::{USER_SETTINGS, read_saved_model, restore_saved_model, saved_model_memo};
 use jev_claude_core::status::{settings_file, write_private};
+use jev_claude_core::{timefmt, update, upgrade};
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
-use std::process::ExitStatus;
+use std::process::{ExitStatus, Stdio};
 use std::sync::{Arc, Mutex};
 
 /// What runs on every exit path once routing has started: close the proxy, put the saved model
@@ -90,6 +91,30 @@ async fn ask_first_run(question: &'static str) -> Option<Answer> {
         answer = read => Some(answer.unwrap_or(Answer::None)),
         _ = tokio::signal::ctrl_c() => None,
     }
+}
+
+/// Starts `jev-update-check`, from beside this program, to run on after it: it shares neither the
+/// terminal nor the terminal's signals.
+fn start_update_check() {
+    let Ok(exe) = std::env::current_exe() else { return };
+    let mut command = std::process::Command::new(exe.with_file_name(if cfg!(windows) {
+        "jev-update-check.exe"
+    } else {
+        "jev-update-check"
+    }));
+    command.stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    apply_child_env(&mut command, &[]);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        command.creation_flags(0x0800_0000 | 0x0000_0200); // CREATE_NO_WINDOW | CREATE_NEW_PROCESS_GROUP
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    let _ = command.spawn();
 }
 
 /// Keeps Ctrl+C (and Ctrl+Break) from ending the launcher: Claude Code decides (step 8).
@@ -258,8 +283,12 @@ async fn main() {
     if as_wrapper {
         cli.remove(0);
     }
-    let mut args = cli.clone();
     let root = jev_claude_core::repo::root();
+    // `--update` updates jev-claude itself and starts no session (SPEC 14.1).
+    if !as_wrapper && cli.first().is_some_and(|a| a == "--update") {
+        std::process::exit(upgrade::run(root).await);
+    }
+    let mut args = cli.clone();
     // `jev-claude mcp list` and the like manage Claude Code, they do not start a session: they
     // get none of what a session gets (`--add-dir`, which they reject, the proxy, the status
     // line) and run on `childEnv()` alone (SPEC 10.3). As a process wrapper, only the extension's
@@ -282,6 +311,19 @@ async fn main() {
 
     let cwd = std::env::current_dir().unwrap_or_default();
     let interactive = std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    if let (Some(root), true, false, false) = (root, interactive, passthrough, as_wrapper) {
+        upgrade::remove_leftovers(root);
+        if !envx::truthy("JEV_NO_UPDATE_CHECK") {
+            // Never waits on the network: the notice is what the last background check found.
+            let (notice, due) = update::launch_check(root, &update::UPDATE_FILE, timefmt::now_ms());
+            if let Some(notice) = notice {
+                eprint(&format!("{notice}\n"));
+            }
+            if due {
+                start_update_check();
+            }
+        }
+    }
     if should_offer(
         &cli,
         interactive,
